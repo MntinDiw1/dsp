@@ -6,8 +6,9 @@
 - Test multiple analogueReferences potentials in setup (testing different resolutions)
 
 --- Questions ---
-- Amplification YES OR NO (after testing on keyboard)
-- Board sample_rate is 980.5Hz not stated 1000Hz (Saad will fix).
+- structure for iir_filter.py okay? (2 classes).
+- better ways of chaining the filters together? 
+    - brief mentions optimising the class
 
 
 --- AI Acknowledgement ---
@@ -17,4 +18,20 @@
     - error handling: 'space' instead of ' ' in the .tsv
     - record keyboard inputs
 
+- iir_filter.py: chaining 2nd order filters together using row [:3]   
+- benchmark.py: plotting, comparison
 
+
+--- NOTES ----
+
+iir_filter.py
+
+    -  Break down the IIR filter into 2nd order filters (1 complex conjugate pole pair, 1 or 2 zeros)
+    - A 1st-order section is the same class with b2 = a2 = 0, so buffer2 drops out (Bernd says dont need to use 2nd delay line, seen here)
+
+    - __init__ stores the 5 coefficients (why 5?) and sets up the delay line 'buffer1'
+    - dofilter() handles one sample
+    - shift the delay line (why?)
+    - both accumulators read the same delay line
+
+    - float() 
