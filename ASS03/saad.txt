@@ -2,7 +2,24 @@ reading at 980 - fixed
 changed analog circuit to include a voltage follower; this is good because the Zin(dc) ~10^13 and the very high frequency elements (like >2Mhz) are rolled off due to GBWP
 
 pizo_basic.ino:
-- stripped-down Firmata sketch (Nano Every / ATmega4809): uses INTERNAL2V5 (2.5 V) AREF for 2x ADC resolution, polls enabled analog pins via bitmask
+- stripped-down Firmata sketch (Nano Every / ATmega4809): uses INTERNAL1V5 (1.5 V) AREF for 3.33x ADC resolution, polls enabled analog pins via bitmask
 - changed millis() (1.024 ms tick -> ~980 Hz cap) to micros() with += scheduling -> ~1000 Hz (~1004.5 Hz w/ internal RC osc)
 - bumped serial baud 57600 -> 115200
 - TODO: code needs to be cleaned up
+
+
+
+.\cpp\piezo_basic\piezo_basic.ino
+    What it does:
+    - Attempts to poll as close to set F_s = 1000Hz as possible by using non standard polling timing
+    - Uses internal Vref = 1.5V to increase ADC resolution to deltaV = v_ref/2^10 =  1.464mV (std = 4.88mV)
+    - transmits samples at 115200 baud over UART (USB)
+
+    Inconsistancies and explaination
+    - Actuall poilling rate is ~1004 Hz; most plausable explaination is the tolerance in the internal RC resonator as the Nano does not use an external xtal.
+
+    Start/stop polling & record.py note:
+    - Polling is already gated by standard Firmata REPORT_ANALOG / SYSTEM_RESET (no custom packet sandwich needed):
+        - Start polling in Python: board.analog[0].enable_reporting()
+        - Stop polling in Python:  board.analog[0].disable_reporting() (or board.exit())
+    - record.py note: record.py already calls enable_reporting() on startup and board.exit() on close, so it works without code changes. If we want to manually start/stop (pause/resume) polling mid-run in record.py, adapt record.py to toggle board.analog[0].enable_reporting() and board.analog[0].disable_reporting().
