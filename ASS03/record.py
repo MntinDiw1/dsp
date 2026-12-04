@@ -15,16 +15,15 @@ import time
 BASE_DIR = Path(__file__).resolve().parent #data/ is always next to the script
 
 SAMPLE_RATE = 1000 #Arduino maximum sampling rate (Hz)
-BAUD_RATE = 115200 # must match Firmata.begin() in pizo_basic.ino
-VREF = 1.5 # ADC reference (V): must match analogReference() in pizo_basic.ino (VDD=5.0, INTERNAL4V3=4.3, INTERNAL2V5=2.5, INTERNAL1V5=1.5)
+VREF = 1.5 # ADC reference (V): must match analogReference() in cpp/StandardFirmata (VDD=5.0, INTERNAL4V3=4.3, INTERNAL2V5=2.5, INTERNAL1V5=1.5)
 DC_BIAS = 0.7 # expected hardware DC midpoint (V): ~0.71 V from 5 V -> 3 MOhm / 500 kOhm divider
 PLOT_N = 2 * SAMPLE_RATE # 2s sampling window
 
 # name the recording test1, test2, ...h
 n = 1
-while (BASE_DIR / "data" / f"test{n}.tsv").exists():
+while (BASE_DIR / "data" / f"good_test{n}.tsv").exists():
     n += 1
-name = f"test{n}"
+name = f"good_test{n}"
 
 
 #KEY LOGGER
@@ -35,6 +34,8 @@ last_sample_t = None
 
 def on_sample(value):
     global first_sample_t, last_sample_t
+    if value > 1 or round(value * 1023) == 512: # glitches: corrupted high byte (~16), single samples at exactly code 512
+        return
     now = time.perf_counter()
     if first_sample_t is None:
         first_sample_t = now
@@ -51,7 +52,7 @@ for k in plt.rcParams:
         plt.rcParams[k] = []
 
 PORT = Arduino.AUTODETECT
-board = Arduino(PORT, baudrate=BAUD_RATE)
+board = Arduino(PORT) # default baud rate (57600), as in StandardFirmata
 board.analog[0].register_callback(on_sample) # callback: store each sample and track timestamps
 board.samplingOn(1000 // SAMPLE_RATE) # sampling interval in ms
 board.analog[0].enable_reporting()

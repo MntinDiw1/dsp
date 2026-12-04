@@ -44,6 +44,22 @@ class IIR2filterDF1:
         self.y1 = acc
         return acc
 
+# DF I, fixed point (notes): coefficients scaled up by 2^W, integer accumulator shifted back by W bits
+W = 14 # largest coefficient magnitude is 2 (notes: 1.9 -> 2^14); python ints never overflow
+class IIR2filterInt:
+    def __init__(self, b, a):
+        self.b0, self.b1, self.b2 = round(b[0] * 2**W), round(b[1] * 2**W), round(b[2] * 2**W)
+        self.a1, self.a2 = round(a[1] * 2**W), round(a[2] * 2**W)
+        self.x1 = self.x2 = self.y1 = self.y2 = 0
+    def dofilter(self, x):
+        acc = x * self.b0 + self.x1 * self.b1 + self.x2 * self.b2 - self.y1 * self.a1 - self.y2 * self.a2
+        y = acc >> W # back to the input's scale
+        self.x2 = self.x1 # shift both delay lines
+        self.x1 = x
+        self.y2 = self.y1
+        self.y1 = y
+        return y
+
 # filter x through the chain, one sample at a time, returns (seconds per sample, output)
 def run(section_class, x):
     sections = [section_class(row[:3], row[3:]) for row in SOS]
@@ -56,14 +72,15 @@ def run(section_class, x):
     return (time.perf_counter() - t0) / len(x), y
 
 approaches = {"DF II, floats (ours)": IIR2filter, "DF II, numpy scalars": IIR2filterNumpy,
-              "DF II, indexed arrays (notes)": IIR2filterIndexed, "DF I, floats": IIR2filterDF1}
-x = np.random.default_rng(0).standard_normal(20000).tolist() # python floats, like pyFirmata2 samples
+              "DF II, indexed arrays (notes)": IIR2filterIndexed, "DF I, floats": IIR2filterDF1,
+              "DF I, fixed point ints (notes)": IIR2filterInt}
+x = np.random.default_rng(0).integers(-2**15, 2**15, 20000).tolist() # 16 bit samples as python ints, as in the notes
 y_ours = run(IIR2filter, x)[1]
 times = []
 for name, section_class in approaches.items():
     times.append(min(run(section_class, x)[0] for _ in range(5)) * 1e6) # best of 5 runs (us)
-    same = np.allclose(run(section_class, x)[1], y_ours)
-    print(f"{name}: {times[-1]:.2f} us per sample, identical: {same}")
+    error = np.max(np.abs(np.subtract(run(section_class, x)[1], y_ours))) # rounding error of fixed point
+    print(f"{name}: {times[-1]:.2f} us per sample, max difference to ours: {error:.2g}")
 
 plt.barh(list(approaches), times)
 plt.xlabel(f"Time per sample through {len(SOS)} sections (us)")

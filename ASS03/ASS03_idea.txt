@@ -7,9 +7,24 @@ Analogue front end: (to be defined)
 
 The standard definition of a word is 5 keystrokes with spaces and punctuation counted, and WPM = (characters ÷ 5) ÷ minutes - MacKenzie's note on text-entry speed (York University)
 
+Video idea: a modern version of 'The Typewriter'
+
+
+
 Test:
 
 1. Type lower-case text with no punctuation or spaces or corrections (detected presses = characters).
 
 2. Type with capitals, spaces, corrections, etc. This will show the overcount, which will be good for critical analysis.
 
+How we took measurements:
+
+start each recording with 5-10s of not touching anything.
+
+controlled environment: same typist, same text, same VREF, same sensor position.
+
+do NOT bump the desk or laptop, perform in quiet environment.
+
+Standardised phrase:
+
+'saad and will are electrowizards', typed by Will on a Dell (lab) keyboard.

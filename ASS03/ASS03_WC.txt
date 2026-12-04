@@ -4,11 +4,31 @@
 - Test on lab keyboards, characterise the response 
 - Take recording of response to test
 - Test multiple analogueReferences potentials in setup (testing different resolutions)
+- Clean record,py and Saad's AI slop code.
+- Implement LED to show keystrokes
 
---- Questions ---
-- structure for iir_filter.py okay? (2 classes).
-- better ways of chaining the filters together? 
-    - brief mentions optimising the class
+--- Questions ---    
+
+
+--- Feedback ---
+- Use PyFirmata2 ! Use default baud rate
+- Arduino power supply may be having issues -> causing the spikes.
+    - Use an if clause to zero this out.
+- include in report the flaws, can only get typing speed given specific conditions (e.g. single finger instead of touchtyping)
+- check USB port for enough current supply
+- External power supply
+- Bandpass it to get rid of DC and also smooth it out
+- Focus on typing speed of person (fast, slow, not exact number - gameify)
+- test different types, int, float, scalar -  diff approaches
+- code optimisation, not filter design.
+- test different computer architectures (if time permits)
+- 2 classes, dont do IIR outside of class
+- unit test format correct, test under general conditions, not specific to our application
+    - find specific things to test (not specific to our implementation though)
+- IIR filter class should be generalised and worth for anyone
+- dont use any arrays because it slows things down
+- Test direct form 1 and 2
+- modules for testing (it will always run bfore the program runs)         
 
 
 --- AI Acknowledgement ---
@@ -25,7 +45,6 @@
 --- NOTES ----
 
 iir_filter.py
-
     -  Break down the IIR filter into 2nd order filters (1 complex conjugate pole pair, 1 or 2 zeros)
     - A 1st-order section is the same class with b2 = a2 = 0, so buffer2 drops out (Bernd says dont need to use 2nd delay line, seen here)
 
@@ -35,3 +54,6 @@ iir_filter.py
     - both accumulators read the same delay line
 
     - float() 
+
+benchmark.py:
+    - optimise IIR2filter, but measure the speed of the whole chain     

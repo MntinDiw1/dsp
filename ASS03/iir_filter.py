@@ -1,8 +1,10 @@
 # Task 2 - IIR filter: a chain of 2nd order sections, one sample in, one sample out
 # Direct form II -  two accumulators share one delay line, so floating point only
 
-# 2nd order section: b = [b0, b1, b2], a = [a0, a1, a2] with a0 = 1 (as in scipy's output='sos')
-# 1st order section: b2 = a2 = 0, so the 2nd delay line is unused
+# 2nd order: b = [b0, b1, b2], a = [a0, a1, a2] with a0 = 1 
+# 1st order: b2 = a2 = 0, so the 2nd delay line is unused
+
+# IIR notch filter
 class IIR2filter:
     def __init__(self, b, a):
         self.b0, self.b1, self.b2 = float(b[0]), float(b[1]), float(b[2]) # floats are faster than numpy scalars
@@ -27,4 +29,4 @@ class IIRfilter:
         return x
 
 
-#OPTIMISE THE CLASS BY ATTEMPTING AT LEAST 2 OTHER CODING APPROACHES (benchmark them).
+# bandpass needed too
