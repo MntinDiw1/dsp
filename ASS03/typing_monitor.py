@@ -5,11 +5,12 @@ import test_iir # unit tests run first: a failing test stops the program here
 import time
 from collections import deque
 import numpy as np
+import matplotlib.pyplot as plt
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
-from filter_design import FS, LOW, HIGH
-from typing_speed import TypingSpeed, THRESHOLD, level
+from filter_design import FS, LOW, HIGH, BASE_DIR
+from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
 
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
@@ -52,6 +53,9 @@ filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted:
 for limit in (THRESHOLD, -THRESHOLD):
     filteredPlot.pw.addItem(pg.InfiniteLine(limit, angle=0, pen=pg.mkPen("r", style=QtCore.Qt.PenStyle.DotLine)))
 monitor = TypingSpeed() # our band-pass, click detector and rate low-pass
+LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click: covers both clicks of a key (~100 ms apart)
+ledCountdown = 0 # samples until the LED turns off
+session = [] # every sample of the run: raw, band-pass, click, WPM (saved and plotted when the window closes)
 
 # Task 3: the callback counts its samples and times itself; the status timer reads and resets the counts
 samples = 0 # samples received since the last status update
@@ -60,15 +64,23 @@ slowest = 0.0 # slowest callback since the last status update (s)
 
 # called for every new sample from the Arduino
 def callBack(data):
-    global samples, overruns, slowest
+    global samples, overruns, slowest, ledCountdown
     start = time.perf_counter()
     samples += 1
     if data > 1 or round(data * 1023) == 512: # glitches (see record.py): drop the sample
         return
     x = data * 1023 # ADC steps
     y, click = monitor.process(x)
+    session.append((x, y, click, monitor.wpm))
     rawPlot.addData(x)
     filteredPlot.addData(y)
+    if click: # pyFirmata2 only sends a message when the pin value changes
+        led.write(1)
+        ledCountdown = LED_TIME
+    elif ledCountdown:
+        ledCountdown -= 1
+        if not ledCountdown:
+            led.write(0)
     duration = time.perf_counter() - start
     if duration > slowest:
         slowest = duration
@@ -97,6 +109,7 @@ statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
 
 board = Arduino(PORT)
+led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
 board.samplingOn(1000 / samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
@@ -104,4 +117,16 @@ last = time.perf_counter() # start of the first status period
 mw.show()
 pg.exec()
 board.exit() # closes the serial port
-print("Finished")
+
+# save and plot the whole run, after the window has closed (nothing of this runs in the callback)
+runs = BASE_DIR / "data" / "monitor" # live runs, apart from the reference recordings
+runs.mkdir(parents=True, exist_ok=True)
+n = 1
+while (runs / f"monitor{n}.tsv").exists():
+    n += 1
+out = np.array(session).reshape(-1, 4)
+np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
+           header=f"fs = {FS} Hz, columns: raw, band-pass (ADC steps), click (0.5 keystrokes), WPM")
+print(f"Saved monitor{n}: {len(out)} samples")
+plot_run(out, f"monitor{n}")
+plt.show()

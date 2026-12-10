@@ -12,12 +12,12 @@ LOW, HIGH = 100, 450 # band-pass edges (Hz): removes DC, drift, mains and the 40
 SOS = signal.butter(4, [LOW, HIGH], 'bandpass', fs=FS, output='sos') # 8th order = 4 sections: 40 Hz -34 dB, 50 Hz -26 dB
 
 BASE_DIR = Path(__file__).resolve().parent
-RECORDINGS = ["slow", "medium", "fast", "ultra"] # data/good_test_<speed>.tsv: Dell keyboard, StandardFirmata
+RECORDINGS = ["slow", "medium", "fast", "ultra"] # data/recordings/good_test_<speed>.tsv: Dell keyboard, StandardFirmata
 L = 256 # samples per window (~0.25 s)
 
 # load a recording: samples in ADC steps, measured fs and the sample index of each logged key press
 def load(speed):
-    path = BASE_DIR / "data" / f"good_test_{speed}.tsv"
+    path = BASE_DIR / "data" / "recordings" / f"good_test_{speed}.tsv"
     header = [line[2:] for line in open(path) if line.startswith("#")]
     fs = float(header[0].split()[2]) # measured fs saved by record.py
     keys = np.array([int(line.split("\t")[0]) for line in header[2:]])

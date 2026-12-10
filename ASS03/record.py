@@ -1,4 +1,4 @@
-#records raw piezo data from A0 to data/good_testN.tsv (FOR TESTING & ANALYSIS ONLY)
+#records raw piezo data from A0 to data/recordings/good_testN.tsv (FOR TESTING & ANALYSIS ONLY)
 
 '''
 - matplotlib window receives the key presses.
@@ -13,6 +13,7 @@ from pyfirmata2 import Arduino
 import time
 
 BASE_DIR = Path(__file__).resolve().parent #data/ is always next to the script
+DATA_DIR = BASE_DIR / "data" / "recordings" # raw recordings with their key log
 
 SAMPLE_RATE = 1000 #Arduino maximum sampling rate (Hz)
 VREF = 1.5 # ADC reference (V): must match analogReference() in cpp/StandardFirmata (VDD=5.0, INTERNAL4V3=4.3, INTERNAL2V5=2.5, INTERNAL1V5=1.5)
@@ -21,7 +22,7 @@ PLOT_N = 2 * SAMPLE_RATE # 2s sampling window
 
 # name the recording good_test1, good_test2, ...
 n = 1
-while (BASE_DIR / "data" / f"good_test{n}.tsv").exists():
+while (DATA_DIR / f"good_test{n}.tsv").exists():
     n += 1
 name = f"good_test{n}"
 
@@ -80,10 +81,10 @@ if len(samples) > 1 and first_sample_t is not None and last_sample_t > first_sam
 else:
     measured_fs = float(SAMPLE_RATE)
 
-(BASE_DIR / "data").mkdir(exist_ok=True)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 # header: key list at the top of the file (np.loadtxt skips these # lines), samples below
 key_list = "\n".join(f"{i}\t{i / measured_fs:.3f}\t{key}" for i, key in keys)
 header = f"fs = {measured_fs:.2f} Hz, VREF = {VREF} V, samples: A0 as fraction of AREF\nkeys: sample index, time (s), key\n{key_list}"
-np.savetxt(BASE_DIR / "data" / f"{name}.tsv", samples, fmt="%.4f", header=header)
+np.savetxt(DATA_DIR / f"{name}.tsv", samples, fmt="%.4f", header=header)
 dc_v = float(np.mean(samples)) * VREF if samples else float("nan")
 print(f"Saved {name}: {len(samples)} samples and {len(keys)} key presses, measured fs: {measured_fs:.2f} Hz, DC bias: {dc_v:.3f} V (VREF={VREF} V)")

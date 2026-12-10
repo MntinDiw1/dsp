@@ -10,9 +10,9 @@ IIR low-pass turns them into words per minute, shown as a level: slow, normal, f
 - `benchmark.py`: speed of different coding approaches for the 2nd order section (Task 2)
 - `filter_design.py`: recordings, their spectra and the band-pass design (SOS coefficients) (Task 1)
 - `typing_speed.py`: click detector and typing speed; run it to replay the recordings through the real-time code (Task 4)
-- `typing_monitor.py`: real-time demo: raw and filtered signal, typing speed, callback timing check (Tasks 3, 4)
-- `record.py`: records the piezo signal and the key presses to `data/`
-- `data/good_test_<speed>.tsv`: recordings (slow, medium, fast, ultra)
+- `typing_monitor.py`: real-time demo: raw and filtered signal, typing speed, callback timing check; when the window closes it saves the run to `data/monitor/monitorN.tsv` and plots it (Tasks 3, 4)
+- `record.py`: records the piezo signal and the key presses to `data/recordings/`
+- `data/recordings/good_test_<speed>.tsv`: reference recordings with their key log (slow, medium, fast, ultra)
 - `cpp/StandardFirmata/`: Arduino firmware: StandardFirmata with one added line, `analogReference(INTERNAL1V5)`
 
 ## Running

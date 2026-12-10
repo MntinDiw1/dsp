@@ -4,7 +4,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from iir_filter import IIRfilter
-from filter_design import FS, SOS, RECORDINGS, load
+from filter_design import FS, LOW, HIGH, SOS, RECORDINGS, load
 
 THRESHOLD = 25 # ADC steps: quiet stays below 5, click peaks have medians of 65 to 95 (good_test recordings)
 HOLDOFF = int(0.04 * FS) # samples: one click lasts up to ~40 ms, a shorter hold-off counts it twice
@@ -36,6 +36,29 @@ class TypingSpeed:
             self.holdoff = HOLDOFF
         self.wpm = self.rate.dofilter(click) * FS * 12 # keystrokes per second * 60 s / 5 keystrokes per word
         return y, click
+
+# plot a live run saved by typing_monitor.py (columns: raw, band-pass, click, WPM); used by reportCode.py too
+def plot_run(out, name):
+    t = np.arange(len(out)) / FS
+    clicks = t[out[:, 2] > 0]
+    fig, (ax_raw, ax_bp, ax_wpm) = plt.subplots(3, 1, sharex=True, figsize=(12, 8), layout="constrained")
+    ax_raw.plot(t, out[:, 0], linewidth=0.5)
+    ax_raw.set_title(f"{name}: raw")
+    ax_raw.set_ylabel("ADC steps")
+    ax_bp.plot(t, out[:, 1], linewidth=0.5)
+    ax_bp.plot(clicks, np.full(len(clicks), 300), "kv", markersize=4, label="detected click")
+    for limit in (THRESHOLD, -THRESHOLD):
+        ax_bp.axhline(limit, color="k", linestyle=":")
+    ax_bp.set_title(f"Band-pass {LOW}-{HIGH} Hz: {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
+    ax_bp.set_ylabel("ADC steps")
+    ax_bp.legend(loc="upper right")
+    ax_wpm.plot(t, out[:, 3])
+    for limit, label in LEVELS:
+        ax_wpm.axhline(limit, color="k", linestyle=":")
+        ax_wpm.text(0, limit + 1, label)
+    ax_wpm.set_title("Typing speed")
+    ax_wpm.set_xlabel("Time (s)")
+    ax_wpm.set_ylabel("WPM (5 keystrokes per word)")
 
 if __name__ == "__main__":
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")

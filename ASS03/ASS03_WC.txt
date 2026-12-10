@@ -37,13 +37,21 @@
 - record.py suggestions and general framework:
     - disabling matplotlib shortcuts when typing
     - error handling: 'space' instead of ' ' in the .tsv
-    - record keyboard inputs
+    - record keyboard inputs + release
 
 - iir_filter.py: chaining 2nd order filters together using row [:3]   
+
 - benchmark.py: plotting, comparison
+
+typing_monitor.py
+    - based on realtime_1kHz_scope.py, adapted by AI to represent our readings.
 
 
 --- NOTES ----
+
+typing_speed.py
+    - a click is when the band-pass output exceeds 25 ADC steps. The quiet signal stays below 5 steps; typical click peaks are 65–95
+    - Each key press gives two clicks, about 100 ms apart: probably key down and key up. So a plain detector counts every key twice. 
 
 iir_filter.py
     -  Break down the IIR filter into 2nd order filters (1 complex conjugate pole pair, 1 or 2 zeros)
