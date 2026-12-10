@@ -3,11 +3,8 @@
 import time
 import numpy as np
 import matplotlib.pyplot as plt
-from scipy import signal
 from iir_filter import IIR2filter
-
-FS = 1000 # sampling rate (Hz)
-SOS = signal.butter(4, [10, 200], 'bandpass', fs=FS, output='sos') # example chain: 4 sections
+from filter_design import SOS # our band-pass: 4 sections
 
 # DF II, our class without float(): coefficients stay numpy scalars
 class IIR2filterNumpy(IIR2filter):
@@ -46,6 +43,7 @@ class IIR2filterDF1:
 
 # DF I, fixed point (notes): coefficients scaled up by 2^W, integer accumulator shifted back by W bits
 W = 14 # largest coefficient magnitude is 2 (notes: 1.9 -> 2^14); python ints never overflow
+HALF = 2**(W-1) # added before the shift: rounds instead of truncating (truncation always rounds down: an offset)
 class IIR2filterInt:
     def __init__(self, b, a):
         self.b0, self.b1, self.b2 = round(b[0] * 2**W), round(b[1] * 2**W), round(b[2] * 2**W)
@@ -53,7 +51,7 @@ class IIR2filterInt:
         self.x1 = self.x2 = self.y1 = self.y2 = 0
     def dofilter(self, x):
         acc = x * self.b0 + self.x1 * self.b1 + self.x2 * self.b2 - self.y1 * self.a1 - self.y2 * self.a2
-        y = acc >> W # back to the input's scale
+        y = (acc + HALF) >> W # back to the input's scale, rounded
         self.x2 = self.x1 # shift both delay lines
         self.x1 = x
         self.y2 = self.y1

@@ -1,4 +1,4 @@
-#records raw piezo data from A0 to data/testN.tsv (FOR TESTING & ANALYSIS ONLY)
+#records raw piezo data from A0 to data/good_testN.tsv (FOR TESTING & ANALYSIS ONLY)
 
 '''
 - matplotlib window receives the key presses.
@@ -19,7 +19,7 @@ VREF = 1.5 # ADC reference (V): must match analogReference() in cpp/StandardFirm
 DC_BIAS = 0.7 # expected hardware DC midpoint (V): ~0.71 V from 5 V -> 3 MOhm / 500 kOhm divider
 PLOT_N = 2 * SAMPLE_RATE # 2s sampling window
 
-# name the recording test1, test2, ...h
+# name the recording good_test1, good_test2, ...
 n = 1
 while (BASE_DIR / "data" / f"good_test{n}.tsv").exists():
     n += 1

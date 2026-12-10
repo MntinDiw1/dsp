@@ -6,6 +6,7 @@
 - Test multiple analogueReferences potentials in setup (testing different resolutions)
 - Clean record,py and Saad's AI slop code.
 - Implement LED to show keystrokes
+- Normalise fft   and divide by N so they never go above 0 db (full scale)
 
 --- Questions ---    
 

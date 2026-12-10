@@ -1,13 +1,14 @@
-# Task 3/4 - real-time typing monitor: raw and band-passed piezo signal at ~1 kHz
+# Task 3/4 - real-time typing monitor: raw and band-passed piezo signal, typing speed level, callback timing
 # based on Bernd's pyFirmata2 example realtime_1kHz_scope.py (pyqtgraph)
 
 import test_iir # unit tests run first: a failing test stops the program here
+import time
 import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
-from iir_filter import IIRfilter
-from filter_design import FS, LOW, HIGH, SOS
+from filter_design import FS, LOW, HIGH
+from typing_speed import TypingSpeed, THRESHOLD, level
 
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
@@ -40,21 +41,65 @@ cw = QtWidgets.QWidget()
 mw.setCentralWidget(cw)
 l = QtWidgets.QVBoxLayout()
 cw.setLayout(l)
-rawPlot = QtPanningPlot(l, "Raw (fraction of VREF)", (0, 1))
-filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz", (-0.5, 0.5))
-bandpass = IIRfilter(SOS) # our chain of 2nd order sections
+speedLabel = QtWidgets.QLabel()
+speedLabel.setStyleSheet("font-size: 32pt")
+l.addWidget(speedLabel)
+statusLabel = QtWidgets.QLabel()
+l.addWidget(statusLabel)
+rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
+filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted: detection threshold", (-400, 400))
+for limit in (THRESHOLD, -THRESHOLD):
+    filteredPlot.pw.addItem(pg.InfiniteLine(limit, angle=0, pen=pg.mkPen("r", style=QtCore.Qt.PenStyle.DotLine)))
+monitor = TypingSpeed() # our band-pass, click detector and rate low-pass
+
+# Task 3: the callback counts its samples and times itself; the status timer reads and resets the counts
+samples = 0 # samples received since the last status update
+overruns = 0 # callbacks slower than the sampling interval since the last status update
+slowest = 0.0 # slowest callback since the last status update (s)
 
 # called for every new sample from the Arduino
 def callBack(data):
+    global samples, overruns, slowest
+    start = time.perf_counter()
+    samples += 1
     if data > 1 or round(data * 1023) == 512: # glitches (see record.py): drop the sample
         return
-    rawPlot.addData(data)
-    filteredPlot.addData(bandpass.dofilter(data))
+    x = data * 1023 # ADC steps
+    y, click = monitor.process(x)
+    rawPlot.addData(x)
+    filteredPlot.addData(y)
+    duration = time.perf_counter() - start
+    if duration > slowest:
+        slowest = duration
+    if duration > 1 / FS:
+        overruns += 1
+
+# every 0.5 s, outside the callback: typing speed level, live sampling rate and warnings
+def updateStatus():
+    global samples, overruns, slowest, last
+    now = time.perf_counter()
+    fs = samples / (now - last)
+    speedLabel.setText(f"{level(monitor.wpm)} ({monitor.wpm:.0f} WPM)")
+    warning = ""
+    if overruns:
+        warning += f" WARNING: {overruns} callbacks slower than the sampling interval."
+    if abs(fs - FS) > 0.05 * FS: # samples arrive in USB bursts, so fs over 0.5 s jitters by a few %
+        warning += f" WARNING: sampling rate is more than 5% off the {FS} Hz the filters were designed for."
+    statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {1e6 / FS:.0f} us.{warning}")
+    statusLabel.setStyleSheet("color: red" if warning else "")
+    if warning:
+        print(warning)
+    samples, overruns, slowest, last = 0, 0, 0.0, now
+
+statusTimer = QtCore.QTimer()
+statusTimer.timeout.connect(updateStatus)
+statusTimer.start(500)
 
 board = Arduino(PORT)
 board.samplingOn(1000 / samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
+last = time.perf_counter() # start of the first status period
 mw.show()
 pg.exec()
 board.exit() # closes the serial port

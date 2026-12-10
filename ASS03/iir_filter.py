@@ -4,7 +4,7 @@
 # 2nd order: b = [b0, b1, b2], a = [a0, a1, a2] with a0 = 1 
 # 1st order: b2 = a2 = 0, so the 2nd delay line is unused
 
-# IIR notch filter
+# 2nd order section: any response (low, high, band-pass, notch) set by b and a
 class IIR2filter:
     def __init__(self, b, a):
         self.b0, self.b1, self.b2 = float(b[0]), float(b[1]), float(b[2]) # floats are faster than numpy scalars
@@ -27,6 +27,3 @@ class IIRfilter:
         for section in self.sections:
             x = section.dofilter(x) # each section's output is the next section's input
         return x
-
-
-# bandpass needed too
