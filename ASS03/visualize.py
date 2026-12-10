@@ -9,7 +9,7 @@ from scipy.fft import fft
 import matplotlib.pyplot as plt
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_FILE = BASE_DIR / "data" / "test26.tsv"
+DEFAULT_FILE = BASE_DIR / "data" / "ultra_test1.tsv"
 
 
 def import_piezo_data(filename):
