@@ -1,0 +1,262 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Page layout ----------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{parskip}
+\usepackage{microtype}
+
+% ---------- Fonts / maths ----------
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\sisetup{detect-all}
+\DeclareSIUnit\wpm{WPM}
+
+% ---------- Figures (vector only) ----------
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,calc}
+\graphicspath{{figures/}{figs/}}
+
+% ---------- Tables, links ----------
+\usepackage{booktabs}
+\newcommand{\rng}[2]{#1\,\textendash\,#2}
+\usepackage{tabularx}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- Code listings for the appendix ----------
+\usepackage{xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}} % draft notes; set to {} to hide before submitting
+\usepackage{listings}
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue!70!black},
+  commentstyle=\color{green!40!black},
+  stringstyle=\color{orange!70!black},
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  literate={≈}{{$\approx$}}1 {’}{{'}}1 {—}{{---}}1 {–}{{--}}1 {μ}{{$\mu$}}1 {Δ}{{$\Delta$}}1 {×}{{$\times$}}1 {−}{{$-$}}1 {≥}{{$\ge$}}1
+}
+
+% ---------- Title info ----------
+\title{Digital Signal Processing -- Assignment 3\\
+       IIR Filters: Real-Time Typing-Speed Monitor}
+\author{
+  William Chambers (GUID:\ 2906463C) \\
+  Saad Aziz (GUID:\ 2917444A) \\[0.5em]
+  University of Glasgow, School of Engineering
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% =====================================================
+\section{Task 1: Real-Time Measurement Problem, Setup and Filter Design}
+% =====================================================
+
+\paragraph{Problem Statement.}
+
+\paragraph{Hardware and Analogue Front-End.}
+Mechanical vibrations from keystrokes are detected using a \SI{60}{\milli\metre} piezoelectric disc (\texttt{MK1}) and conditioned by the analogue front-end shown in Figure~\ref{fig:t1_circuit} before being digitised at Arduino analogue input \texttt{A0} (configured with its \SI{1.5}{\volt} internal ADC reference). Each stage serves a distinct function:
+
+\begin{itemize}
+  \item \textbf{DC Biasing Network (\texttt{R1}, \texttt{R2}):} A piezoelectric disc generates a bipolar AC voltage centred around \SI{0}{\volt}, whereas the Arduino ADC only measures positive voltages in the \rng{0}{1.5}\,\si{\volt} range. The voltage divider formed by \texttt{R1} (\SI{3}{\mega\ohm}) and \texttt{R2} (\SI{500}{\kilo\ohm}) across the \SI{5}{\volt} supply biases the sensor near mid-scale (approximately \SI{0.7}{\volt}) so that both positive and negative signal swings are captured without clipping at ground:
+  \begin{equation}
+    V_{\text{bias}} = V_{\text{CC}} \frac{R_2}{R_1 + R_2}
+                    = \SI{5}{\volt} \times \frac{\SI{500}{\kilo\ohm}}{\SI{3}{\mega\ohm} + \SI{500}{\kilo\ohm}}
+                    \approx \SI{0.71}{\volt}.
+  \end{equation}
+  High-value resistors are used ($R_1 \parallel R_2 \approx \SI{429}{\kilo\ohm}$) to avoid heavily loading the high-impedance capacitive piezo element.
+
+  \item \textbf{Over-Voltage Protection (\texttt{D1}):} A \SI{5.1}{\volt} Zener diode clamps large positive voltage spikes caused by strong mechanical impacts on the piezo disc, protecting the op-amp input and Arduino ADC (while also limiting negative excursions to roughly \SI{-0.7}{\volt} via forward conduction).
+
+  \item \textbf{Unity-Gain Buffer (\texttt{U1}):} The \texttt{MCP6271} op-amp is wired as a unity-gain voltage follower. Its very high input impedance and low output impedance isolate the piezo sensor and megaohm-scale biasing network from downstream circuitry (the RC filter and ADC sample-and-hold stage), preventing downstream loading from shifting the DC bias point or distorting the frequency response of the piezo transducer.
+
+  \item \textbf{RC Anti-Aliasing Filter (\texttt{R3}, \texttt{C1}):} A first-order passive low-pass filter (\texttt{R3} = \SI{300}{\ohm}, \texttt{C1} = \SI{1}{\micro\farad}) attenuates high-frequency components and noise prior to sampling at $f_s \approx \SI{1}{\kilo\hertz}$ to suppress aliasing. Its \SI{-3}{\decibel} cut-off frequency is
+  \begin{equation}
+    f_c = \frac{1}{2\pi R_3 C_1}
+        = \frac{1}{2\pi \times \SI{300}{\ohm} \times \SI{1}{\micro\farad}}
+        \approx \SI{530.5}{\hertz},
+  \end{equation}
+  placing the roll-off near the nominal Nyquist frequency ($f_s / 2 \approx \SI{500}{\hertz}$).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      line cap=round, line join=round, thick,
+      lbl/.style={font=\small, align=right},
+      pinnum/.style={font=\scriptsize},
+      dot/.style={circle, fill=black, inner sep=1.5pt},
+      gnd/.pic={
+        \draw (-0.24,0) -- (0.24,0) -- (0,-0.32) -- cycle;
+        \node[below, font=\small] at (0,-0.36) {GND};
+      },
+      vcc/.pic={
+        \draw (0,0) -- (0,0.55);
+        \draw (-0.15,0.35) -- (0,0.55) -- (0.15,0.35);
+        \node[above, font=\small] at (0,0.58) {+5V};
+      }]
+
+    % Main input bus (y = 0)
+    \draw (0,0) -- (7.0,0);
+    \node[dot] at (0,0) {};
+    \node[dot] at (2.4,0) {};
+    \node[dot] at (4.2,0) {};
+
+    % R1 (3 MOhm) + +5V supply
+    \draw (0,0) -- (0,0.75);
+    \draw (-0.18,0.75) rectangle (0.18,1.75);
+    \draw (0,1.75) -- (0,2.05) pic {vcc};
+    \node[lbl, left] at (-0.28,1.25) {R1\\\SI{3}{\mega\ohm}};
+
+    % MK1 (60 mm piezo disc) -> GND
+    \draw (0,0) -- (0,-1.05);
+    \draw[very thick] (-0.42,-1.05) -- (0.42,-1.05);
+    \draw (-0.55,-1.22) rectangle (0.55,-1.68);
+    \draw[very thick] (-0.42,-1.85) -- (0.42,-1.85);
+    \draw (0,-1.85) -- (0,-2.8) pic {gnd};
+    \node[lbl, left] at (-0.65,-1.45) {MK1\\\SI{60}{\milli\metre}};
+
+    % R2 (500 kOhm) -> GND
+    \draw (2.4,0) -- (2.4,-0.95);
+    \draw (2.22,-0.95) rectangle (2.58,-1.95);
+    \draw (2.4,-1.95) -- (2.4,-2.8) pic {gnd};
+    \node[lbl, left] at (2.12,-1.45) {R2\\\SI{500}{\kilo\ohm}};
+
+    % D1 (5.1 V Zener clamp) -> GND
+    \draw (4.2,0) -- (4.2,-1.18);
+    \draw (3.84,-1.06) -- (3.92,-1.18) -- (4.48,-1.18) -- (4.56,-1.30);
+    \draw (4.2,-1.18) -- (3.92,-1.72) -- (4.48,-1.72) -- cycle;
+    \draw (4.2,-1.72) -- (4.2,-2.8) pic {gnd};
+    \node[lbl, left] at (3.82,-1.45) {D1\\5V1};
+
+    % U1 (MCP6271 op-amp voltage follower)
+    \draw[fill=gray!8] (7.0,0.55) -- (7.0,-1.65) -- (9.0,-0.55) -- cycle;
+    \node[font=\small] at (7.24,0.0) {$+$};
+    \node[font=\small] at (7.24,-1.10) {$-$};
+    \node[font=\scriptsize, rotate=90] at (7.64,-0.06) {V+};
+    \node[font=\scriptsize, rotate=90] at (7.64,-1.04) {V--};
+    \node[pinnum, above] at (6.80,0.0) {3};
+    \node[pinnum, above] at (6.80,-1.10) {2};
+    \node[pinnum, left] at (7.55,0.52) {7};
+    \node[pinnum, left] at (7.55,-1.65) {4};
+    \node[pinnum, above] at (9.22,-0.55) {6};
+    \node[font=\small, above] at (8.75,0.18) {MCP6271};
+    \node[font=\small, below] at (8.35,-1.25) {U1};
+
+    % Op-amp power rails
+    \draw (7.6,0.22) -- (7.6,2.05) pic {vcc};
+    \draw (7.6,-1.32) -- (7.6,-2.25) pic {gnd};
+
+    % Op-amp output & unity-gain feedback loop
+    \draw (9.0,-0.55) -- (10.7,-0.55);
+    \node[dot] at (9.8,-0.55) {};
+    \draw (9.8,-0.55) -- (9.8,-3.35) -- (6.2,-3.35) -- (6.2,-1.10) -- (7.0,-1.10);
+
+    % R3 (300 Ohm)
+    \draw (10.7,-0.73) rectangle (11.7,-0.37);
+    \node[font=\small, align=center, above] at (11.2,-0.30) {R3\\\SI{300}{\ohm}};
+    \draw (11.7,-0.55) -- (14.2,-0.55);
+    \node[dot] at (12.6,-0.55) {};
+
+    % C1 (1 uF) -> GND
+    \draw (12.6,-0.55) -- (12.6,-1.45);
+    \draw[very thick] (12.22,-1.45) -- (12.98,-1.45);
+    \draw[very thick] (12.22,-1.72) -- (12.98,-1.72);
+    \draw (12.6,-1.72) -- (12.6,-2.8) pic {gnd};
+    \node[font=\small, align=left, right] at (13.08,-1.58) {C1\\\SI{1}{\micro\farad}};
+
+    % A0 output port
+    \draw (14.2,-0.33) -- (14.95,-0.33) -- (15.20,-0.55) -- (14.95,-0.77) -- (14.2,-0.77) -- cycle;
+    \node[font=\small] at (14.62,-0.55) {A0};
+  \end{tikzpicture}}
+  \caption{Analogue front-end schematic: piezo disc (\texttt{MK1}), DC bias divider (\texttt{R1}, \texttt{R2}), \SI{5.1}{\volt} Zener clamp (\texttt{D1}), \texttt{MCP6271} unity-gain buffer (\texttt{U1}), and RC anti-aliasing low-pass filter (\texttt{R3}, \texttt{C1}) feeding Arduino pin \texttt{A0}.}
+  \label{fig:t1_circuit}
+\end{figure}
+
+\paragraph{Dataflow Architecture.}
+
+\paragraph{Experimental Protocol and Recordings.}
+
+\paragraph{Spectral Analysis and IIR Filter Design.}
+
+\paragraph{Demonstration Video.}
+
+% =====================================================
+\section{Task 2: Real-Time IIR Filter Class, Unit Testing and Optimisation}
+% =====================================================
+
+\paragraph{IIR Filter Class Architecture.}
+
+\paragraph{Unit Tests (Time and Frequency Domains).}
+
+\paragraph{Speed Optimisation and Benchmarking.}
+
+% =====================================================
+\section{Task 3: Callback Timing Verification and Pipeline Optimisation}
+% =====================================================
+
+\paragraph{Importance of Sampling Rate in DSP.}
+
+\paragraph{Callback Timing Check and Runtime Warning.}
+
+\paragraph{End-to-End Pipeline Optimisation.}
+
+% =====================================================
+\section{Task 4: Filtered Results, Real-Time Demo and Critical Analysis}
+% =====================================================
+
+\paragraph{Comparison of Raw and Filtered Recordings.}
+
+\paragraph{Real-Time Demonstration.}
+
+\paragraph{Critical Analysis.}
+
+%------------------------------------------------------------------------------------------------------------------------------------------------------
+\pagebreak
+% =====================================================
+\appendix
+
+\section{Acknowledgement of GenAI Use}
+% =====================================================
+\textbf{Tools:}\\
+\textbf{Use:}
+
+\section{Usage Instructions}
+% =====================================================
+
+\section{Python Code}
+% =====================================================
+
+\subsection{iir\_filter.py}
+\lstinputlisting{../iir_filter.py}
+
+\subsection{test\_iir.py}
+\lstinputlisting{../test_iir.py}
+
+\subsection{benchmark.py}
+\lstinputlisting{../benchmark.py}
+
+\subsection{filter\_design.py}
+\lstinputlisting{../filter_design.py}
+
+\subsection{typing\_monitor.py}
+\lstinputlisting{../typing_monitor.py}
+
+\subsection{record.py}
+\lstinputlisting{../record.py}
+
+\end{document}

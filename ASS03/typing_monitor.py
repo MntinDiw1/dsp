@@ -3,6 +3,7 @@
 
 import test_iir # unit tests run first: a failing test stops the program here
 import time
+from collections import deque
 import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
@@ -13,6 +14,7 @@ from typing_speed import TypingSpeed, THRESHOLD, level
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
+T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s), computed once
 
 class QtPanningPlot:
     def __init__(self, layout, title, yrange):
@@ -21,15 +23,14 @@ class QtPanningPlot:
         self.pw.setYRange(*yrange)
         self.pw.setXRange(0, N_PLOT / FS)
         self.plt = self.pw.plot()
-        self.data = []
+        self.data = deque(maxlen=N_PLOT) # keeps only the last N_PLOT samples: no slicing when drawing
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update)
         self.timer.start(100) # redraw every 100 ms, outside the callback
     def update(self):
-        self.data = self.data[-N_PLOT:]
-        y = np.array(self.data) # snapshot: the callback keeps appending while we draw
+        y = np.array(self.data.copy()) # snapshot (copy is atomic): the callback keeps appending while we draw
         if len(y):
-            self.plt.setData(x=np.arange(len(y)) / FS, y=y)
+            self.plt.setData(x=T_AXIS[:len(y)], y=y)
     def addData(self, d):
         self.data.append(d)
 
@@ -44,7 +45,7 @@ cw.setLayout(l)
 speedLabel = QtWidgets.QLabel()
 speedLabel.setStyleSheet("font-size: 32pt")
 l.addWidget(speedLabel)
-statusLabel = QtWidgets.QLabel()
+statusLabel = QtWidgets.QLabel("Waiting for samples...")
 l.addWidget(statusLabel)
 rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
 filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted: detection threshold", (-400, 400))
