@@ -1,7 +1,7 @@
 # Real-time typing speed monitor (ENG4053 DSP, Assignment 3)
 
 A piezo disc on the keyboard picks up the click of every key. An Arduino Nano Every samples it at ~1004.5 Hz
-(pyFirmata2 callbacks), our IIR filter chain band-passes it (100-450 Hz), the clicks are counted and an
+(pyFirmata2 callbacks), our IIR filter chain band-passes it (102-393 Hz), the clicks are counted and an
 IIR low-pass turns them into words per minute, shown as a level: slow, normal, fast or ultra.
 
 ## Files

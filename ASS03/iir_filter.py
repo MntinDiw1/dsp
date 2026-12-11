@@ -22,6 +22,7 @@ class IIR2filter:
         self.buffer1 = acc_input
         return acc_output
 
+
 # chain of 2nd order sections: one row [b0, b1, b2, a0, a1, a2] per section.
 class IIRfilter:
     __slots__ = ("sections",)

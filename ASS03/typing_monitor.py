@@ -12,11 +12,14 @@ from pyfirmata2 import Arduino
 from filter_design import FS, LOW, HIGH, BASE_DIR
 from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
 
+
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
 T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s), computed once
 
+
+# --- PLOTS ---
 class QtPanningPlot:
     def __init__(self, layout, title, yrange):
         self.pw = pg.PlotWidget(title=title)
@@ -28,13 +31,17 @@ class QtPanningPlot:
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update)
         self.timer.start(100) # redraw every 100 ms, outside the callback
+
     def update(self):
         y = np.array(self.data.copy()) # snapshot (copy is atomic): the callback keeps appending while we draw
         if len(y):
             self.plt.setData(x=T_AXIS[:len(y)], y=y)
+
     def addData(self, d):
         self.data.append(d)
 
+
+# --- WINDOW ---
 app = pg.mkQApp()
 mw = QtWidgets.QMainWindow()
 mw.setWindowTitle("Typing monitor")
@@ -43,22 +50,27 @@ cw = QtWidgets.QWidget()
 mw.setCentralWidget(cw)
 l = QtWidgets.QVBoxLayout()
 cw.setLayout(l)
+
 speedLabel = QtWidgets.QLabel()
 speedLabel.setStyleSheet("font-size: 32pt")
 l.addWidget(speedLabel)
 statusLabel = QtWidgets.QLabel("Waiting for samples...")
 l.addWidget(statusLabel)
-rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
+
+rawPlot =QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
 filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted: detection threshold", (-400, 400))
 for limit in (THRESHOLD, -THRESHOLD):
     filteredPlot.pw.addItem(pg.InfiniteLine(limit, angle=0, pen=pg.mkPen("r", style=QtCore.Qt.PenStyle.DotLine)))
+
+
+# --- CALLBACK ---
 monitor = TypingSpeed() # our band-pass, click detector and rate low-pass
 LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click: covers both clicks of a key (~100 ms apart)
 ledCountdown = 0 # samples until the LED turns off
 session = [] # every sample of the run: raw, band-pass, click, WPM (saved and plotted when the window closes)
 
-# Task 3: the callback counts its samples and times itself; the status timer reads and resets the counts
-samples = 0 # samples received since the last status update
+# Task 3: the callback counts its samples and times itself; the status timer reads the counts
+samples = 0 # samples that reached the callback since the start
 overruns = 0 # callbacks slower than the sampling interval since the last status update
 slowest = 0.0 # slowest callback since the last status update (s)
 
@@ -69,11 +81,13 @@ def callBack(data):
     samples += 1
     if data > 1 or round(data * 1023) == 512: # glitches (see record.py): drop the sample
         return
+
     x = data * 1023 # ADC steps
     y, click = monitor.process(x)
     session.append((x, y, click, monitor.wpm))
     rawPlot.addData(x)
     filteredPlot.addData(y)
+
     if click: # pyFirmata2 only sends a message when the pin value changes
         led.write(1)
         ledCountdown = LED_TIME
@@ -81,52 +95,71 @@ def callBack(data):
         ledCountdown -= 1
         if not ledCountdown:
             led.write(0)
+
     duration = time.perf_counter() - start
     if duration > slowest:
         slowest = duration
     if duration > 1 / FS:
         overruns += 1
 
-# every 0.5 s, outside the callback: typing speed level, live sampling rate and warnings
+
+# --- STATUS ---
+# every 0.5 s, outside the callback: typing speed level, sampling rate, backlog and warnings
+# fs counts every sample that arrived at the PC (reached the callback or still waits in the serial buffer),
+# so a slow callback shows up as overruns and backlog, not as a wrong sampling rate
 def updateStatus():
-    global samples, overruns, slowest, last
+    global overruns, slowest, last, lastArrived
     now = time.perf_counter()
-    fs = samples / (now - last)
+    queued = board.sp.in_waiting // 3 # samples waiting in the serial buffer (3 bytes each)
+    arrived = samples + queued
+    fs = (arrived - lastArrived) / (now - last)
     speedLabel.setText(f"{level(monitor.wpm)} ({monitor.wpm:.0f} WPM)")
+
     warning = ""
     if overruns:
         warning += f" WARNING: {overruns} callbacks slower than the sampling interval."
-    if abs(fs - FS) > 0.05 * FS: # samples arrive in USB bursts, so fs over 0.5 s jitters by a few %
+    if abs(fs - FS) > 0.05 * FS: # USB delivers samples in packets, so fs over 0.5 s jitters a little
         warning += f" WARNING: sampling rate is more than 5% off the {FS} Hz the filters were designed for."
-    statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {1e6 / FS:.0f} us.{warning}")
+    if queued > 0.1 * FS: # more than 0.1 s of samples waiting: the whole pipeline is not keeping up
+        warning += f" WARNING: processing is falling behind ({queued} samples waiting)."
+
+    statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {1e6 / FS:.0f} us, "
+                        f"backlog {queued} samples.{warning}")
     statusLabel.setStyleSheet("color: red" if warning else "")
     if warning:
         print(warning)
-    samples, overruns, slowest, last = 0, 0, 0.0, now
+    overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
 statusTimer = QtCore.QTimer()
 statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
 
+
+# --- START ---
 board = Arduino(PORT)
 led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
 board.samplingOn(1000 / samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
-last = time.perf_counter() # start of the first status period
+last, lastArrived = time.perf_counter(), 0 # start of the first status period
+
 mw.show()
 pg.exec()
 board.exit() # closes the serial port
 
+
+# --- SAVE AND PLOT THE RUN ---
 # save and plot the whole run, after the window has closed (nothing of this runs in the callback)
 runs = BASE_DIR / "data" / "monitor" # live runs, apart from the reference recordings
 runs.mkdir(parents=True, exist_ok=True)
 n = 1
 while (runs / f"monitor{n}.tsv").exists():
     n += 1
+
 out = np.array(session).reshape(-1, 4)
 np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
            header=f"fs = {FS} Hz, columns: raw, band-pass (ADC steps), click (0.5 keystrokes), WPM")
 print(f"Saved monitor{n}: {len(out)} samples")
+
 plot_run(out, f"monitor{n}")
 plt.show()

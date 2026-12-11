@@ -12,6 +12,7 @@ import matplotlib.animation as animation
 from pyfirmata2 import Arduino
 import time
 
+
 BASE_DIR = Path(__file__).resolve().parent #data/ is always next to the script
 DATA_DIR = BASE_DIR / "data" / "recordings" # raw recordings with their key log
 
@@ -27,7 +28,7 @@ while (DATA_DIR / f"good_test{n}.tsv").exists():
 name = f"good_test{n}"
 
 
-#KEY LOGGER
+# --- KEY LOGGER ---
 samples = [] # raw ADC values
 keys = [] # [sample index, key] per key press
 first_sample_t = None
@@ -52,11 +53,14 @@ for k in plt.rcParams:
     if k.startswith("keymap."):
         plt.rcParams[k] = []
 
+
+# --- RECORDING ---
 PORT = Arduino.AUTODETECT
 board = Arduino(PORT) # default baud rate (57600), as in StandardFirmata
 board.analog[0].register_callback(on_sample) # callback: store each sample and track timestamps
 board.samplingOn(1000 // SAMPLE_RATE) # sampling interval in ms
 board.analog[0].enable_reporting()
+
 plt.figure()
 plt.title("Type here, close the window to stop")
 plt.gcf().canvas.mpl_connect("key_press_event", key_press)
@@ -76,6 +80,8 @@ plt.show() # blocks until the window is closed
 
 board.exit() # also stops sampling and closes the serial port
 
+
+# --- SAVE ---
 if len(samples) > 1 and first_sample_t is not None and last_sample_t > first_sample_t:
     measured_fs = (len(samples) - 1) / (last_sample_t - first_sample_t)
 else:
@@ -86,5 +92,6 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 key_list = "\n".join(f"{i}\t{i / measured_fs:.3f}\t{key}" for i, key in keys)
 header = f"fs = {measured_fs:.2f} Hz, VREF = {VREF} V, samples: A0 as fraction of AREF\nkeys: sample index, time (s), key\n{key_list}"
 np.savetxt(DATA_DIR / f"{name}.tsv", samples, fmt="%.4f", header=header)
+
 dc_v = float(np.mean(samples)) * VREF if samples else float("nan")
 print(f"Saved {name}: {len(samples)} samples and {len(keys)} key presses, measured fs: {measured_fs:.2f} Hz, DC bias: {dc_v:.3f} V (VREF={VREF} V)")

@@ -6,6 +6,8 @@ import matplotlib.pyplot as plt
 from iir_filter import IIR2filter
 from filter_design import SOS # our band-pass: 4 sections
 
+
+# --- CODING APPROACHES ---
 # DF II, our class without float(): coefficients stay numpy scalars
 class IIR2filterNumpy(IIR2filter):
     def __init__(self, b, a):
@@ -20,6 +22,7 @@ class IIR2filterIndexed:
         self.denominator = a
         self.buffer1 = 0.0
         self.buffer2 = 0.0
+
     def dofilter(self, x):
         acc_input = x - self.buffer1 * self.denominator[1] - self.buffer2 * self.denominator[2]
         acc_output = acc_input * self.numerator[0] + self.buffer1 * self.numerator[1] + self.buffer2 * self.numerator[2]
@@ -33,6 +36,7 @@ class IIR2filterDF1:
         self.b0, self.b1, self.b2 = float(b[0]), float(b[1]), float(b[2])
         self.a1, self.a2 = float(a[1]), float(a[2])
         self.x1 = self.x2 = self.y1 = self.y2 = 0.0
+
     def dofilter(self, x):
         acc = x * self.b0 + self.x1 * self.b1 + self.x2 * self.b2 - self.y1 * self.a1 - self.y2 * self.a2
         self.x2 = self.x1 # shift both delay lines
@@ -49,6 +53,7 @@ class IIR2filterInt:
         self.b0, self.b1, self.b2 = round(b[0] * 2**W), round(b[1] * 2**W), round(b[2] * 2**W)
         self.a1, self.a2 = round(a[1] * 2**W), round(a[2] * 2**W)
         self.x1 = self.x2 = self.y1 = self.y2 = 0
+
     def dofilter(self, x):
         acc = x * self.b0 + self.x1 * self.b1 + self.x2 * self.b2 - self.y1 * self.a1 - self.y2 * self.a2
         y = (acc + HALF) >> W # back to the input's scale, rounded
@@ -58,10 +63,13 @@ class IIR2filterInt:
         self.y1 = y
         return y
 
+
+# --- BENCHMARK ---
 # filter x through the chain, one sample at a time, returns (seconds per sample, output)
 def run(section_class, x):
     sections = [section_class(row[:3], row[3:]) for row in SOS]
     y = []
+
     t0 = time.perf_counter()
     for v in x:
         for section in sections:
@@ -69,17 +77,20 @@ def run(section_class, x):
         y.append(v)
     return (time.perf_counter() - t0) / len(x), y
 
-approaches = {"DF II, floats (ours)": IIR2filter, "DF II, numpy scalars": IIR2filterNumpy,
+approaches ={"DF II, floats (ours)": IIR2filter, "DF II, numpy scalars": IIR2filterNumpy,
               "DF II, indexed arrays (notes)": IIR2filterIndexed, "DF I, floats": IIR2filterDF1,
               "DF I, fixed point ints (notes)": IIR2filterInt}
 x = np.random.default_rng(0).integers(-2**15, 2**15, 20000).tolist() # 16 bit samples as python ints, as in the notes
 y_ours = run(IIR2filter, x)[1]
+
 times = []
 for name, section_class in approaches.items():
     times.append(min(run(section_class, x)[0] for _ in range(5)) * 1e6) # best of 5 runs (us)
     error = np.max(np.abs(np.subtract(run(section_class, x)[1], y_ours))) # rounding error of fixed point
     print(f"{name}: {times[-1]:.2f} us per sample, max difference to ours: {error:.2g}")
 
+
+# --- PLOT ---
 plt.barh(list(approaches), times)
 plt.xlabel(f"Time per sample through {len(SOS)} sections (us)")
 plt.tight_layout()

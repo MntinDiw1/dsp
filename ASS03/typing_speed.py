@@ -6,10 +6,12 @@ import matplotlib.pyplot as plt
 from iir_filter import IIRfilter
 from filter_design import FS, LOW, HIGH, SOS, RECORDINGS, load
 
-THRESHOLD = 20 # ADC steps: quiet stays below 5, click peaks have medians of 65 to 95 (good_test recordings)
+
+THRESHOLD = 20 # ADC steps: quiet stays below 5, click peaks have medians of 54 to 79 (good_test recordings)
 HOLDOFF = int(0.04 * FS) # samples: one click lasts up to ~40 ms, a shorter hold-off counts it twice
 RATE_FC = 0.2 # Hz: rate low-pass cut-off, time constant 1/(2 pi fc) = 0.8 s
 LEVELS = [(80, "ultra"), (60, "fast"), (40, "normal"), (0, "slow")] # (lowest WPM, level)
+
 
 # 1st order low-pass, own design (matched z-transform): s-plane pole -2 pi fc -> z = exp(-2 pi fc / fs), unity gain at DC
 def lowpass(fc):
@@ -19,32 +21,41 @@ def lowpass(fc):
 def level(wpm):
     return next(name for limit, name in LEVELS if wpm >= limit)
 
+
+# --- DETECTOR ---
 class TypingSpeed:
     def __init__(self):
         self.bandpass = IIRfilter(SOS)
         self.rate = IIRfilter(lowpass(RATE_FC))
         self.holdoff = int(0.1 * FS) # ignore the band-pass start-up transient (the step to the DC level)
         self.wpm = 0.0
+
     # x: one sample in ADC steps; returns the band-passed sample and the click (0.5 keystrokes or 0)
     def process(self, x):
         y = self.bandpass.dofilter(x)
+
         click = 0.0
         if self.holdoff:
             self.holdoff -= 1
         elif abs(y) > THRESHOLD:
             click = 0.5 # each key clicks twice (down and up), so a click is half a keystroke
             self.holdoff = HOLDOFF
+
         self.wpm = self.rate.dofilter(click) * FS * 12 # keystrokes per second * 60 s / 5 keystrokes per word
         return y, click
 
+
+# --- PLOTS ---
 # plot a live run saved by typing_monitor.py (columns: raw, band-pass, click, WPM); used by reportCode.py too
 def plot_run(out, name):
     t = np.arange(len(out)) / FS
     clicks = t[out[:, 2] > 0]
     fig, (ax_raw, ax_bp, ax_wpm) = plt.subplots(3, 1, sharex=True, figsize=(12, 8), layout="constrained")
+
     ax_raw.plot(t, out[:, 0], linewidth=0.5)
     ax_raw.set_title(f"{name}: raw")
     ax_raw.set_ylabel("ADC steps")
+
     ax_bp.plot(t, out[:, 1], linewidth=0.5)
     ax_bp.plot(clicks, np.full(len(clicks), 300), "kv", markersize=4, label="detected click")
     for limit in (THRESHOLD, -THRESHOLD):
@@ -52,6 +63,7 @@ def plot_run(out, name):
     ax_bp.set_title(f"Band-pass {LOW}-{HIGH} Hz: {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
     ax_bp.set_ylabel("ADC steps")
     ax_bp.legend(loc="upper right")
+
     ax_wpm.plot(t, out[:, 3])
     for limit, label in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
@@ -60,9 +72,12 @@ def plot_run(out, name):
     ax_wpm.set_xlabel("Time (s)")
     ax_wpm.set_ylabel("WPM (5 keystrokes per word)")
 
+
+# --- REPLAY THE RECORDINGS ---
 if __name__ == "__main__":
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")
+
     for ax, speed in zip(axes, RECORDINGS):
         x, fs, keys = load(speed)
         monitor = TypingSpeed() # fresh state, as at program start
@@ -70,6 +85,7 @@ if __name__ == "__main__":
         t = np.arange(len(x)) / fs
         clicks = t[out[:, 1] > 0]
         typed = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12 # WPM from the key log
+
         ax.plot(t, out[:, 0], linewidth=0.5, label="band-pass")
         ax.plot(clicks, np.full(len(clicks), 300), "kv", markersize=4, label="detected click")
         for k in keys:
@@ -77,12 +93,15 @@ if __name__ == "__main__":
         for limit in (THRESHOLD, -THRESHOLD):
             ax.axhline(limit, color="k", linestyle=":")
         ax.set_title(f"good_test_{speed}: {len(keys)} keys logged, {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
+
         ax_wpm.plot(t, out[:, 2], label=f"{speed} (key log: {typed:.0f} WPM)")
         print(f"{speed}: {len(keys)} keys, {len(clicks) / 2:.1f} detected, key log {typed:.0f} WPM, "
               f"monitor {np.mean(out[(keys[0] + keys[-1]) // 2 : keys[-1], 2]):.0f} WPM (mean over the 2nd half of the phrase)")
+
     axes[0].legend(loc="upper right")
     axes[-1].set_xlabel("Time (s)")
     fig.supylabel("Band-pass output (ADC steps)")
+
     for limit, name in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
         ax_wpm.text(0.2, limit + 1, name)
@@ -90,4 +109,5 @@ if __name__ == "__main__":
     ax_wpm.set_xlabel("Time (s)")
     ax_wpm.set_ylabel("WPM (5 keystrokes per word)")
     ax_wpm.legend()
+
     plt.show()
