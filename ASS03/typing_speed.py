@@ -19,7 +19,9 @@ def lowpass(fc):
     return [[1 - a, 0, 0, 1, -a, 0]] # one section with b2 = a2 = 0
 
 def level(wpm):
-    return next(name for limit, name in LEVELS if wpm >= limit)
+    for limit, name in LEVELS:
+        if wpm >= limit:
+            return name
 
 
 # --- DETECTOR ---
@@ -81,8 +83,12 @@ if __name__ == "__main__":
     for ax, speed in zip(axes, RECORDINGS):
         x, fs, keys = load(speed)
         monitor = TypingSpeed() # fresh state, as at program start
-        out = np.array([(*monitor.process(v), monitor.wpm) for v in x]) # columns: band-pass, click, WPM
-        t = np.arange(len(x)) / fs
+        out = []
+        for v in x:
+            y, click = monitor.process(v)
+            out.append((y, click, monitor.wpm))
+        out = np.array(out) # columns: band-pass, click, WPM
+        t =np.arange(len(x)) / fs
         clicks = t[out[:, 1] > 0]
         typed = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12 # WPM from the key log
 
