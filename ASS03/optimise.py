@@ -9,6 +9,7 @@ from scipy import signal
 from iir_filter import IIRfilter
 from filter_design import FS, RECORDINGS, load
 from typing_speed import HOLDOFF, RATE_FC, LEVELS, lowpass, level
+from saveSVGPDF import save_fig
 
 # --- Search settings ---
 SEED = 42
@@ -20,7 +21,7 @@ MIN_BW = 60.0                 # minimum passband width (HIGH - LOW) in Hz
 THR_RANGE = (8.0, 120.0)      # ADC steps
 ORDER = 4                     # matches filter_design.py: butter(4, ..., 'bandpass') = 4 SOS sections
 START_HOLDOFF = int(0.1 * FS) # matches TypingSpeed.__init__ start-up blanking
-BASELINE = (100.0, 450.0, 25.0) # reference settings from filter_design.py / typing_speed.py
+BASELINE = (100.0, 450.0, 25.0) # initial hand-tuned settings before Monte Carlo sweep
 
 A_RATE = float(np.exp(-2 * np.pi * RATE_FC / FS))
 
@@ -221,44 +222,19 @@ def print_summary(res, data):
 
 
 def plot_results(res, base, best, data, replays):
-    """Generate 3 summary figures: parameter landscape, 1D sensitivity, and 4-speed replay."""
-    # Cap colour scale at 75th percentile so good/bad contrast is clear
+    """Generate 2 clean report figures: 1D parameter sensitivity and 4-speed WPM comparison."""
     vmax = float(np.percentile(res["loss"], 75))
-    # Sort descending so lowest-loss points draw on top
-    draw = np.argsort(-res["loss"])
-    r = res[draw]
 
-    # --- Figure 1: 2D Monte Carlo parameter landscapes ---
-    fig1, axes1 = plt.subplots(1, 3, figsize=(14, 4.5), layout="constrained")
-    pairs = [
-        ("low", "high", "LOW cut-off (Hz)", "HIGH cut-off (Hz)"),
-        ("low", "thr", "LOW cut-off (Hz)", "THRESHOLD (ADC steps)"),
-        ("high", "thr", "HIGH cut-off (Hz)", "THRESHOLD (ADC steps)"),
-    ]
-    sc = None
-    for ax, (kx, ky, xl, yl) in zip(axes1, pairs):
-        sc = ax.scatter(r[kx], r[ky], c=np.minimum(r["loss"], vmax), cmap="viridis_r",
-                        s=18, alpha=0.8, edgecolors="none")
-        ax.scatter(base[kx], base[ky], marker="X", s=110, color="white", edgecolor="red",
-                   linewidth=1.5, zorder=5, label="Baseline (100, 450, 25)")
-        ax.scatter(best[kx], best[ky], marker="*", s=200, color="gold", edgecolor="black",
-                   linewidth=1.0, zorder=6, label=f"Optimal ({best['low']:.0f}, {best['high']:.0f}, {best['thr']:.0f})")
-        ax.set_xlabel(xl)
-        ax.set_ylabel(yl)
-        ax.grid(alpha=0.25)
-    axes1[0].legend(loc="lower right", fontsize=8)
-    fig1.colorbar(sc, ax=axes1, label="Combined loss (lower is better)", shrink=0.9)
-    fig1.suptitle(f"Monte Carlo Sweep ({len(res)} trials across all 4 recordings)")
-
-    # --- Figure 2: 1D marginal sensitivity curves ---
-    fig2, axes2 = plt.subplots(1, 3, figsize=(14, 4.2), sharey=True, layout="constrained")
+    # --- Figure 1: 1D marginal sensitivity curves ---
+    fig1, axes1 = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True, layout="constrained")
     specs = [
-        ("low", "LOW cut-off (Hz)", LOW_RANGE),
-        ("high", "HIGH cut-off (Hz)", HIGH_RANGE),
-        ("thr", "THRESHOLD (ADC steps)", THR_RANGE),
+        ("low", "Low cut-off (Hz)", LOW_RANGE),
+        ("high", "High cut-off (Hz)", HIGH_RANGE),
+        ("thr", "Threshold (ADC steps)", THR_RANGE),
     ]
-    for ax, (key, xlabel, bounds) in zip(axes2, specs):
-        ax.scatter(res[key], res["loss"], s=10, alpha=0.2, color="steelblue", label="All trials")
+    for ax, (key, xlabel, bounds) in zip(axes1, specs):
+        ax.scatter(res[key], res["loss"], s=6, alpha=0.14, color="steelblue",
+                   edgecolors="none", rasterized=True, label="Trials")
         bins = np.linspace(bounds[0], bounds[1], 18)
         centres, best_env = [], []
         for b0, b1 in zip(bins[:-1], bins[1:]):
@@ -266,37 +242,43 @@ def plot_results(res, base, best, data, replays):
             if np.any(mask):
                 centres.append(0.5 * (b0 + b1))
                 best_env.append(float(np.min(res["loss"][mask])))
-        ax.plot(centres, best_env, "k-o", markersize=4, linewidth=1.5, label="Best envelope")
-        ax.axvline(base[key], color="red", linestyle="--", linewidth=1.2, label="Baseline")
-        ax.axvline(best[key], color="green", linestyle="-", linewidth=1.5, label="Optimal")
+        ax.plot(centres, best_env, "k-o", markersize=3.5, linewidth=1.3, label="Best envelope")
+        ax.axvline(base[key], color="tab:red", linestyle="--", linewidth=1.2, label="Initial")
+        ax.axvline(best[key], color="tab:green", linestyle="-", linewidth=1.4, label="Optimised")
         ax.set_xlabel(xlabel)
         ax.set_ylim(0, min(vmax * 1.4, float(np.max(res["loss"]))))
-        ax.grid(alpha=0.25)
-    axes2[0].set_ylabel("Combined loss (lower is better)")
-    axes2[0].legend(loc="upper right", fontsize=8)
-    fig2.suptitle("Parameter Sensitivity (Marginal Best-Loss Envelope)")
+    axes1[0].set_ylabel("Combined loss (lower is better)")
+    axes1[0].legend(loc="upper right", fontsize=7.5)
+    fig1.suptitle(f"Monte Carlo parameter sensitivity ({len(res)} trials)")
 
-    # --- Figure 3: WPM replay across all 4 recordings (Baseline vs Optimal) ---
-    fig3, axes3 = plt.subplots(2, 2, figsize=(13, 7.5), sharey=True, layout="constrained")
-    for ax, speed in zip(axes3.flat, RECORDINGS):
+    # --- Figure 2: WPM replay across all 4 recordings (Initial vs Optimised) ---
+    fig2, axes2 = plt.subplots(2, 2, figsize=(10.5, 6.2), sharey=True, layout="constrained")
+    for idx, (ax, speed) in enumerate(zip(axes2.flat, RECORDINGS)):
         d = data[speed]
         _, _, w_b, _, _, w_o = replays[speed]
         t = np.arange(len(d["x"])) / d["fs"]
-        ax.plot(t, w_b, "--", linewidth=1.2, alpha=0.8, label=f"Baseline ({base['low']:.0f}-{base['high']:.0f} Hz, thr={base['thr']:.0f})")
-        ax.plot(t, w_o, linewidth=1.6, label=f"Optimal ({best['low']:.0f}-{best['high']:.0f} Hz, thr={best['thr']:.0f})")
-        ax.axhline(d["typed_wpm"], color="red", linestyle=":", linewidth=1.3, label=f"True WPM ({d['typed_wpm']:.1f})")
-        ax.axvspan(d["wpm_start"] / d["fs"], d["wpm_end"] / d["fs"], color="grey", alpha=0.12, label="Eval window")
+        ax.plot(t, w_b, "--", linewidth=1.1, alpha=0.85,
+                label=f"Initial ({base['low']:.0f}-{base['high']:.0f} Hz, thr={base['thr']:.0f})")
+        ax.plot(t, w_o, linewidth=1.4,
+                label=f"Optimised ({best['low']:.0f}-{best['high']:.0f} Hz, thr={best['thr']:.0f})")
+        ax.axhline(d["typed_wpm"], color="tab:red", linestyle=":", linewidth=1.2,
+                   label="Key log WPM")
+        ax.axvspan(d["wpm_start"] / d["fs"], d["wpm_end"] / d["fs"],
+                   color="grey", alpha=0.12, label="Evaluation window")
         for limit, name in LEVELS:
-            ax.axhline(limit, color="k", linestyle=":", linewidth=0.6, alpha=0.5)
-            ax.text(0.2, limit + 1, name, fontsize=7, alpha=0.7)
-        ax.set_title(f"good_test_{speed} (true: {d['typed_wpm']:.1f} WPM)")
-        ax.set_xlabel("Time (s)")
-        ax.grid(alpha=0.2)
-    axes3[0, 0].set_ylabel("Estimated WPM")
-    axes3[1, 0].set_ylabel("Estimated WPM")
-    axes3[0, 0].legend(loc="upper left", fontsize=8)
-    fig3.suptitle("Real-Time IIR Replay Comparison: Baseline vs. Monte Carlo Optimum")
+            ax.axhline(limit, color="k", linestyle=":", linewidth=0.6, alpha=0.4)
+            ax.text(0.02, limit + 1, name, va="bottom",
+                    transform=ax.get_yaxis_transform(), fontsize=7, alpha=0.65)
+        ax.set_title(f"{speed.capitalize()} (key log: {d['typed_wpm']:.0f} WPM)")
+        if idx >= 2:
+            ax.set_xlabel("Time (s)")
+    axes2[0, 0].set_ylabel("Speed (WPM)")
+    axes2[1, 0].set_ylabel("Speed (WPM)")
+    axes2[0, 0].legend(loc="upper right", fontsize=7.5)
+    fig2.suptitle("WPM replay: initial vs Monte Carlo optimised parameters")
 
+    save_fig(fig1, "t1_opt_sensitivity")
+    save_fig(fig2, "t1_opt_comparison")
     plt.show()
 
 

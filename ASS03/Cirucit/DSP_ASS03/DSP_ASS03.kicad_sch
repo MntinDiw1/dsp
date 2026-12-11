@@ -2708,7 +2708,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "3m"
+		(property "Value" "3M"
 			(at 34.29 40.6399 0)
 			(effects
 				(font

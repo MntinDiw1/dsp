@@ -28,23 +28,34 @@ pizo_basic.ino:
 11/12/2026 TDL (Except report and Video and submission )
     Status      Task:
 GENERAL
-    Incomp      Delete old recordings
-    Incomp      Setup Photos
-    Incomp      sort Appendix C (add everything that will be submitted)
-    Incomp      compile plots for the report (and add placeholder plots and image figures)
+    Complt      Delete old recordings (deleted stale data/monitor/monitor1..5.tsv and Report/figs/t4_monitor1..5.{pdf,svg})
+    Incomp      Setup Photos (placeholder figure added in Assignment3_Report.tex)
+    Incomp      REMOVE saveSVGPDF.py imports from everything before submission
+    Incomp      Re-record 1-2 fresh live monitor runs with final 102-393 Hz / threshold 20 settings (placeholder added in Task 4)
+    Complt      sort Appendix C (added typing_speed.py, saveSVGPDF.py, and StandardFirmata.ino; excluded optimise.py and piezo_basic.ino)
+    Complt      compile plots for the report (and add placeholder plots and image figures)
 TYPINGMONITOR.py
-    Incomp      move statusTimer.start() after board = arduino(PORT) and last = time.perf_counter()
-    Incomp      Gaurd led.write(1) so we dont send repeated signals
+    Complt      move statusTimer.start() after board = Arduino(PORT) and last = time.perf_counter()
+    Complt      Guard led.write(1) so we don't send repeated signals
 ALL:
-    Incomp      Clean/optimise figures
-    Incomp      Add 
+    Complt      Clean/optimise figures (cleaned filter_design.py, benchmark.py, typing_speed.py, and simplified optimise.py to 2 report plots)
+    Complt      Skeleton report written in Assignment3_Report.tex (human style matching ASS01/ASS02, tentative items in \todo{})
 saveSVGPDF.py
-    Incomp      write the content for and import the save function into every plot code so it exports to .\Report\figs folder
-    Incomp      wut is __slots__
-    Incomp      SPELL CHECK EVERYTHING
+    Complt      write the content for and import the save function into every plot code so it exports to .\Report\figs folder (also synced Report/reportCode.py and README.md)
+    Complt      wut is __slots__ (answered below)
+    Complt      SPELL CHECK EVERYTHING (fixed typos in test_iir.py, typing_monitor.py, typing_speed.py, benchmark.py, optimise.py, KiCad R1 3m->3M, and report)
     Complt      TIKZ figure check
 
 Notes:
+What is __slots__?
+- Normally every Python instance keeps its attributes (self.b0, self.buffer1, etc.) in a per-object dict (__dict__), so every attribute lookup hashes a string key.
+- Defining __slots__ = ("b0", "b1", ...) replaces __dict__ with fixed C-level slots on the object: slightly faster attribute access and less RAM, at the cost of not being able to add unlisted attributes dynamically.
+- Note: Will removed __slots__ from iir_filter.py in commit f331a6f, so none of the benchmark classes use it now (fair comparison and simpler code).
+
+Note on saveSVGPDF.py vs Report/reportCode.py:
+- saveSVGPDF.py is now imported by filter_design.py, test_iir.py, benchmark.py, typing_speed.py, typing_monitor.py, optimise.py, and Report/reportCode.py so every plot script exports consistent 7-inch PDF + SVG figures to Report/figs/.
+- Remember to include saveSVGPDF.py in the final submission zip (or remove its imports if you later decide not to submit it).
+
 Vid ideas: 
 infomercail (definately)
     1. directed to Evil Inc. co. Pvt. Ltd. to track productivity
@@ -52,11 +63,11 @@ infomercail (definately)
     3. Smth boring Like RSI
 will defo be like BCS style add maybe like 2000s or 90s style aswell
 
-optimise.py will not be submitted; and the plots need to simploified/cleaned for use in the report.
+optimise.py will not be submitted; and the plots need to simploified/cleaned for use in the report. (Done: exports t1_opt_sensitivity and t1_opt_comparison)
 
-Ignore genAI ack rn will fix at end
+Ignore genAI ack rn will fix at end (left as \todo{} in Appendix A)
 
-only keep standardfirmata ino in appendix C
+only keep standardfirmata ino in appendix C (Done: Appendix C.9)
 
-Talk about optomise in report
+Talk about optomise in report (Done: added Iterative Cut-off Tuning subsection in Task 1 with both cleaned figures)
 

@@ -45,7 +45,7 @@
   columns=fullflexible,
   keepspaces=true,
   showstringspaces=false,
-  literate={≈}{{$\approx$}}1 {’}{{'}}1 {—}{{---}}1 {–}{{--}}1 {μ}{{$\mu$}}1 {Δ}{{$\Delta$}}1 {×}{{$\times$}}1 {−}{{$-$}}1 {≥}{{$\ge$}}1
+  literate={≈}{{$\approx$}}1 {’}{{'}}1 {—}{{---}}1 {–}{{--}}1 {μ}{{$\mu$}}1 {µ}{{$\mu$}}1 {Δ}{{$\Delta$}}1 {×}{{$\times$}}1 {−}{{$-$}}1 {≥}{{$\ge$}}1
 }
 
 % ---------- Title info ----------
@@ -66,6 +66,13 @@
 % =====================================================
 
 \paragraph{Problem Statement.}
+Typing speed is normally measured in software by hooking keyboard events, which is not always possible or desirable when monitoring an external machine without installing a keylogger.
+In this assignment we measure typing speed physically instead: a piezoelectric disc mounted on a keyboard picks up the mechanical vibration of each keystroke, an Arduino Nano Every digitises the voltage at about \SI{1004.5}{\hertz} via \texttt{pyFirmata2}, and a real-time IIR filter chain turns the vibration signal into live words per minute (WPM) and a speed tier (\textit{slow}, \textit{normal}, \textit{fast} or \textit{ultra}).
+\todo{Add 1--2 sentences tying this to the practical framing/theme of the demo video (e.g.\ tracking real typing vs idle/prompting, or gamified typing-speed feedback).}
+
+Raw piezoelectric output cannot be thresholded directly.
+The signal sits on a hardware DC bias of about \SI{0.71}{\volt} ($\approx 460$ ADC steps), drifts slowly with touch and temperature, and picks up both \SI{50}{\hertz} UK mains hum and low-frequency mechanical ringing of the keyboard and desk around \SI{40}{\hertz}.
+Real-time IIR filtering is needed first to isolate the short broadband keystroke clicks from these low-frequency disturbances, and then to smooth the discrete click stream into a readable typing speed.
 
 \paragraph{Hardware and Analogue Front-End.}
 Mechanical vibrations from keystrokes are detected using a \SI{60}{\milli\metre} piezoelectric disc (\texttt{MK1}) and conditioned by the analogue front-end shown in Figure~\ref{fig:t1_circuit} before being digitised at Arduino analogue input \texttt{A0} (configured with its \SI{1.5}{\volt} internal ADC reference). Each stage serves a distinct function:
@@ -91,6 +98,8 @@ Mechanical vibrations from keystrokes are detected using a \SI{60}{\milli\metre}
   \end{equation}
   placing the roll-off near the nominal Nyquist frequency ($f_s / 2 \approx \SI{500}{\hertz}$).
 \end{itemize}
+
+\todo{Briefly describe the hardware design iterations here: earlier sensor/mounting or damping tests, why we added the MCP6271 buffer and anti-aliasing RC stage, switching to the \SI{1.5}{\volt} internal reference ($\SI{1.47}{\milli\volt}$/step vs \SI{4.88}{\milli\volt}/step at \SI{5}{\volt}), and why we settled on \texttt{StandardFirmata} with one added line (\texttt{analogReference(INTERNAL1V5)}) at the default \SI{57600}{baud} rate rather than a custom \SI{115200}{baud} polling sketch.}
 
 \begin{figure}[H]
   \centering
@@ -187,59 +196,402 @@ Mechanical vibrations from keystrokes are detected using a \SI{60}{\milli\metre}
   \label{fig:t1_circuit}
 \end{figure}
 
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \draw[dashed, thick, gray] (0,0) rectangle (\textwidth, 4.2cm);
+    \node[align=center, text=red, font=\small] at (0.5\textwidth, 2.1cm)
+      {[TODO: Insert labelled setup photo(s) here ---\\
+       (a) keyboard with \SI{60}{\milli\metre} piezo disc mounted;\\
+       (b) breadboard front-end circuit and Arduino Nano Every.]};
+  \end{tikzpicture}
+  \caption{\todo{Experimental setup: piezo disc mounted on the Dell keyboard and connected through the analogue front-end to the Arduino Nano Every.}}
+  \label{fig:t1_setup}
+\end{figure}
+
 \paragraph{Dataflow Architecture.}
+Figure~\ref{fig:t1_dataflow} shows the end-to-end signal path.
+The Arduino samples \texttt{A0} at $\approx \SI{1004.5}{\hertz}$ and streams 3-byte Firmata packets over USB serial.
+In Python, \texttt{pyFirmata2} calls \texttt{callBack(data)} once per arriving sample.
+Inside the callback, single-sample transmission glitches are dropped, the sample is converted to ADC steps ($0\text{--}1023$) and passed through the 4-section IIR band-pass filter, the threshold-and-hold-off click detector, and the 1st-order IIR rate low-pass filter.
+The raw and filtered samples are appended to fixed-length \texttt{deque} buffers and the on-board LED (pin~13) is toggled only on click state changes.
+All GUI plotting (\texttt{pyqtgraph} at \SI{10}{\hertz}) and status/timing checks (\SI{2}{\hertz}) run on separate Qt timers outside the callback, and saving the run to disk happens only after the window is closed.
+\todo{Verify Figure~\ref{fig:t1_dataflow} matches the final hardware and software setup.}
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      box/.style={draw, rectangle, rounded corners=2pt, minimum height=0.95cm, minimum width=2.7cm, align=center, font=\footnotesize},
+      cb/.style={draw, rectangle, rounded corners=2pt, minimum height=0.95cm, minimum width=2.45cm, align=center, font=\footnotesize, fill=blue!6},
+      ui/.style={draw, rectangle, rounded corners=2pt, minimum height=0.9cm, minimum width=2.9cm, align=center, font=\footnotesize, fill=gray!8},
+      arr/.style={-{Stealth[length=2mm]}, thick},
+      darr/.style={-{Stealth[length=2mm]}, thick, dashed},
+      node distance=0.7cm]
+
+    % Row 1: Hardware acquisition
+    \node[box] (piezo) {Piezo Disc\\(\SI{60}{\milli\metre})};
+    \node[box, right=1.0cm of piezo] (afe) {Analogue Front-End\\(Bias, Buffer, AAF)};
+    \node[box, right=1.0cm of afe] (ard) {Arduino Nano Every\\(\SI{1.5}{\volt} ADC, \SI{1004.5}{\hertz})};
+
+    % Row 2: Real-time pyFirmata2 callback (single row, left to right)
+    \node[cb, below=1.55cm of piezo, xshift=-0.2cm] (glitch) {Glitch Filter\\\& Scale to ADC};
+    \node[cb, right=0.55cm of glitch] (bp) {IIR Band-Pass\\(\rng{102}{393}\,\si{\hertz}, 4 SOS)};
+    \node[cb, right=0.55cm of bp] (det) {Click Detector\\($|y|>20$, \SI{40}{\milli\second})};
+    \node[cb, right=0.55cm of det] (lpf) {IIR Rate LPF\\(\SI{0.2}{\hertz}, 1st-order)};
+    \node[cb, right=0.55cm of lpf] (led) {Pin 13 LED\\\& Callback Timer};
+
+    % Dashed enclosure strictly around the Python callback
+    \draw[dashed, blue!60!black, rounded corners=3pt]
+      ($(glitch.north west)+(-0.22,0.48)$) rectangle ($(led.south east)+(0.22,-0.22)$);
+    \node[font=\scriptsize\bfseries, text=blue!60!black, anchor=north east]
+      at ($(led.north east)+(0.16,0.44)$) {\texttt{pyFirmata2} Real-Time Callback (1 sample/call)};
+
+    % Row 3: Asynchronous GUI and post-run export
+    \node[ui, below=1.2cm of bp] (plot) {\texttt{pyqtgraph} Plots\\(\texttt{deque}, \SI{10}{\hertz} timer)};
+    \node[ui, below=1.2cm of lpf] (stat) {WPM, Tier \& Warnings\\(\SI{2}{\hertz} status timer)};
+    \node[ui, below=1.2cm of led, xshift=0.3cm] (save) {Save \texttt{monitorN.tsv}\\\& Plot on Exit};
+
+    % Solid arrows (hardware -> callback chain)
+    \draw[arr] (piezo) -- (afe);
+    \draw[arr] (afe) -- (ard);
+    \draw[arr] (ard.south) -- ++(0,-0.45) -| node[pos=0.25, above, font=\scriptsize, fill=white, inner sep=1pt] {USB serial (\SI{57600}{baud})} (glitch.north);
+    \draw[arr] (glitch) -- (bp);
+    \draw[arr] (bp) -- (det);
+    \draw[arr] (det) -- (lpf);
+    \draw[arr] (lpf) -- (led);
+
+    % Dashed arrows (decoupled UI and exit logging)
+    \draw[darr] (glitch.south) |- ($(plot.north)+(0,0.45)$) -| ($(plot.north)+(-0.45,0)$);
+    \draw[darr] (bp.south) -- (plot.north);
+    \draw[darr] (lpf.south) -- (stat.north);
+    \draw[darr] (led.south) -- ++(0,-0.45) -| ($(stat.north)+(0.55,0)$);
+    \draw[darr] (led.south) -- ++(0,-0.45) -| (save.north);
+  \end{tikzpicture}}
+  \caption{System dataflow diagram showing the hardware acquisition chain (top), the sample-by-sample \texttt{pyFirmata2} callback (middle, blue), and the decoupled GUI and file-export stages (bottom, grey).}
+  \label{fig:t1_dataflow}
+\end{figure}
 
 \paragraph{Experimental Protocol and Recordings.}
+To design and evaluate the filters repeatably, four controlled recordings were captured with \texttt{record.py} (\texttt{good\_test\_slow}, \texttt{good\_test\_medium}, \texttt{good\_test\_fast} and \texttt{good\_test\_ultra}).
+\todo{Confirm exact recording conditions: Will typing the standardised 32-key lower-case phrase ``\textit{saad and will are electrowizards}'' on a Dell lab keyboard, starting each take with \rng{5}{10}\,\si{\second} of silence, same sensor position and quiet desk.}
+\texttt{record.py} logs both the raw \texttt{A0} voltage and the sample index of every key press from the matplotlib window so the ground-truth key count (32 keys) and true WPM are known for each recording.
+Across the four takes, the measured sampling rate was between \SI{1003.81}{\hertz} and \SI{1004.72}{\hertz}, so $f_s = \SI{1004.5}{\hertz}$ was used throughout the filter design.
+Figure~\ref{fig:t1_recordings} shows all four recordings (with DC removed) alongside the band-pass output and logged key presses.
+The piezo clicks slightly lead the logged key lines because the mechanical impact reaches the sensor before the operating system and matplotlib report the key event.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t1_recordings.pdf}
+  \caption{Reference recordings (\texttt{slow}, \texttt{medium}, \texttt{fast}, \texttt{ultra}): raw piezo signal with DC removed, \rng{102}{393}\,\si{\hertz} band-pass output, and logged key presses (red vertical lines).}
+  \label{fig:t1_recordings}
+\end{figure}
 
 \paragraph{Spectral Analysis and IIR Filter Design.}
+Figure~\ref{fig:t1_spectra} compares the averaged spectra of 256-sample Hann-windowed keystroke segments against quiet segments from the same four recordings, normalised to full-scale sine amplitude ($1023/2$ ADC steps) in \si{\decibel FS}.
+In the quiet segments, the noise floor is flat around \SI{-80}{\decibel FS} above \SI{100}{\hertz}, while below \SI{100}{\hertz} there is a clear \SI{50}{\hertz} mains peak (reaching about \SI{-58}{\decibel FS}) and low-frequency rumble around \rng{40}{80}\,\si{\hertz}, plus small mains harmonics at \SI{150}{} and \SI{250}{\hertz}.
+During keystrokes, broadband click energy rises about \SI{40}{\decibel} above the quiet floor across \rng{100}{500}\,\si{\hertz}, while a strong mechanical resonance sits around \SI{40}{\hertz} where the keyboard and desk ring after each press.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t1_spectra.pdf}
+  \caption{Averaged Hann-windowed spectra ($L = 256$) of keystrokes (top) and quiet intervals (bottom) in \si{\decibel FS}, overlaid with the magnitude response of the 4-section Butterworth band-pass filter (\rng{102}{393}\,\si{\hertz}, dotted).}
+  \label{fig:t1_spectra}
+\end{figure}
+
+Two IIR filters are used in the real-time chain:
+
+\begin{enumerate}
+  \item \textbf{Band-pass filter (keystroke isolation):} A 4th-order Butterworth band-pass designed in \texttt{filter\_design.py} via \texttt{scipy.signal.butter} (\texttt{output='sos'}, $f_s = \SI{1004.5}{\hertz}$), yielding an 8th-order filter split into four cascaded second-order sections (Table~\ref{tab:sos}).
+  Removing everything below $\approx \SI{100}{\hertz}$ eliminates the hardware DC bias, slow drift, the \SI{40}{\hertz} mechanical ringing (\SI{-37}{\decibel}) and \SI{50}{\hertz} mains hum (\SI{-29}{\decibel}), while keeping the sharp broadband click energy.
+  Rolling off below Nyquist suppresses high-frequency noise without smearing the short clicks.
+
+  \item \textbf{First-order rate low-pass filter (WPM smoothing):} Designed directly using the matched $z$-transform in \texttt{typing\_speed.py}.
+  An analogue pole at $s = -2\pi f_c$ maps to $z = a = e^{-2\pi f_c / f_s}$, giving the difference equation
+  \begin{equation}
+    y[n] = (1 - a)\,x[n] + a\,y[n - 1],
+  \end{equation}
+  with unity gain at DC ($H(1) = 1$).
+  With $f_c = \SI{0.2}{\hertz}$ at $f_s = \SI{1004.5}{\hertz}$, $a = 0.998750$, corresponding to a time constant $\tau = 1/(2\pi f_c) \approx \SI{0.8}{\second}$.
+  It runs through the same \texttt{IIRfilter} class as a single section with $b_2 = a_2 = 0$ (last row of Table~\ref{tab:sos}).
+\end{enumerate}
+
+\paragraph{Iterative Cut-off Tuning.}
+From Figure~\ref{fig:t1_spectra}, initial hand-chosen settings were \rng{100}{450}\,\si{\hertz} with a click threshold of $25$ ADC steps.
+To check how sensitive detection was to these parameters, we ran an offline Monte Carlo sweep (\texttt{optimise.py}, not submitted) of 1812 random $(\text{LOW}, \text{HIGH}, \text{THRESHOLD})$ combinations across all four recordings, minimising combined WPM error, keystroke count error and quiet false positives (Figures~\ref{fig:t1_opt_sens} and~\ref{fig:t1_opt_comp}).
+\todo{Confirm whether to keep both optimisation figures or just one in the final report.}
+Figure~\ref{fig:t1_opt_sens} shows that loss is relatively flat across a wide range of passband edges once the lower edge sits above $\approx \SI{80}{\hertz}$, whereas the threshold has a sharp minimum around $18\text{--}25$ ADC steps.
+The best trial gave \rng{102.1}{392.6}\,\si{\hertz} and threshold $20.1$, reducing combined loss from $0.0801$ to $0.0547$ with zero quiet false positives and $4/4$ correct speed tiers; rounding to \rng{102}{393}\,\si{\hertz} and threshold $20$ gave the final parameters used in \texttt{filter\_design.py} and \texttt{typing\_speed.py}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t1_opt_sensitivity.pdf}
+  \caption{Marginal parameter sensitivity from the 1812-trial Monte Carlo sweep across all four reference recordings, comparing initial (\rng{100}{450}\,\si{\hertz}, threshold 25) and optimised (\rng{102}{393}\,\si{\hertz}, threshold 20) settings.}
+  \label{fig:t1_opt_sens}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t1_opt_comparison.pdf}
+  \caption{WPM replay across the four reference recordings comparing the initial hand-tuned parameters against the Monte Carlo optimum.}
+  \label{fig:t1_opt_comp}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Second-order section (SOS) coefficients for the real-time IIR filters at $f_s = \SI{1004.5}{\hertz}$.}
+  \label{tab:sos}
+  \begin{tabular}{lrrrrrr}
+    \toprule
+    Filter / Section & $b_0$ & $b_1$ & $b_2$ & $a_0$ & $a_1$ & $a_2$ \\
+    \midrule
+    Band-pass SOS 1 &  0.149589 &  0.299178 & 0.149589 & 1.0 &  0.822933 & 0.223272 \\
+    Band-pass SOS 2 &  1.000000 & $-2.000000$ & 1.000000 & 1.0 & $-0.887202$ & 0.247443 \\
+    Band-pass SOS 3 &  1.000000 &  2.000000 & 1.000000 & 1.0 &  1.279121 & 0.669704 \\
+    Band-pass SOS 4 &  1.000000 & $-2.000000$ & 1.000000 & 1.0 & $-1.339709$ & 0.685314 \\
+    \midrule
+    Rate LPF ($f_c = \SI{0.2}{\hertz}$) & 0.001250 & 0.000000 & 0.000000 & 1.0 & $-0.998750$ & 0.000000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \paragraph{Demonstration Video.}
+\todo{Insert YouTube link(s) showing the physical setup and real-time operation, and confirm the link has been added to the Moodle wiki.}
 
 % =====================================================
 \section{Task 2: Real-Time IIR Filter Class, Unit Testing and Optimisation}
 % =====================================================
 
 \paragraph{IIR Filter Class Architecture.}
+\texttt{iir\_filter.py} implements two general-purpose classes with no dependency on SciPy or NumPy during execution: \texttt{IIR2filter} for a single biquad section and \texttt{IIRfilter} for a chain of sections constructed from an SOS array ($[b_0, b_1, b_2, a_0, a_1, a_2]$ per row).
+Each section uses Direct Form~II (DF~II), where the poles and zeros share one two-element delay line (\texttt{buffer1}, \texttt{buffer2}):
+\begin{align}
+  w[n] &= x[n] - a_1 w[n-1] - a_2 w[n-2], \\
+  y[n] &= b_0 w[n] + b_1 w[n-1] + b_2 w[n-2].
+\end{align}
+On initialisation, all coefficients are normalised by $a_0$ and cast once to native Python \texttt{float}s.
+First-order sections (such as our rate low-pass filter) work through the exact same class by setting $b_2 = a_2 = 0$, leaving \texttt{buffer2} unused.
+\texttt{IIRfilter.dofilter(x)} feeds one sample through each section in sequence, passing each section's scalar output directly into the next.
 
 \paragraph{Unit Tests (Time and Frequency Domains).}
+\texttt{test\_iir.py} tests the filter classes under general, application-independent conditions following an Arrange--Act--Assert structure.
+Because \texttt{typing\_monitor.py} executes \texttt{import test\_iir} at startup, all unit tests automatically run before live acquisition begins, and any assertion failure aborts the program.
+Five checks are performed on a 1000-sample unit impulse (long enough for the ringing to decay):
+\begin{enumerate}
+  \item \textbf{Time domain:} The first three samples of a matched-$z$ second-order resonator ($f/f_s = 0.1$, $Q = 10$) are checked against the analytical difference-equation values $[1,\, -1 - a_1,\, a_1^2 - a_2 + a_1]$.
+  \item \textbf{Frequency domain:} The complex frequency response $H_{\text{meas}}(e^{j\omega}) = \sum_{n=0}^{N-1} h[n]\,e^{-j\omega n}$ is verified against the closed-form transfer function $H(z)$ across $\omega \in [0.01, \pi)$, testing both magnitude and phase simultaneously.
+  \item \textbf{$b_2$ / second delay path:} A pure 2-sample delay ($b = [0, 0, 1]$, $a = [1, 0, 0]$) is verified against \texttt{np.roll(impulse, 2)}, exercising \texttt{buffer2} directly.
+  \item \textbf{$a_0$ normalisation:} A general biquad with $a_0 = 2.0$ and $b_2 \neq 0$ is verified to produce the exact same impulse response as its pre-normalised ($a_0 = 1.0$) equivalent.
+  \item \textbf{Cascaded chain:} Chaining the resonator with a 1st-order low-pass ($y[n] = 0.1 x[n] + 0.9 y[n-1]$) is verified to match $H_{\text{res}}(z) \cdot H_{\text{1st}}(z)$ in both magnitude and phase.
+\end{enumerate}
+All five assertions pass, and Figure~\ref{fig:t2_tests} confirms that the measured impulse, magnitude and phase responses sit directly on top of the theoretical curves.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t2_tests.pdf}
+  \caption{Unit test verification of \texttt{IIRfilter} (single resonator and resonator + 1st-order chain): impulse response (top), magnitude response in \si{\decibel} (middle) and phase response (bottom). Dashed measured curves match the solid theoretical formulas.}
+  \label{fig:t2_tests}
+\end{figure}
 
 \paragraph{Speed Optimisation and Benchmarking.}
+To optimise \texttt{IIR2filter} for real-time Python execution, \texttt{benchmark.py} compares five coding approaches across the 4-section band-pass chain on \num{20000} 16-bit integer samples (taking the best of 5 runs with \texttt{time.perf\_counter()}):
+\begin{itemize}
+  \item \textbf{DF~II, indexed arrays (lecture style):} stores \texttt{b} and \texttt{a} as NumPy arrays and indexes them on every sample.
+  \item \textbf{DF~II, NumPy scalars:} unpacks coefficients into attributes, but leaves them as \texttt{numpy.float64} scalars.
+  \item \textbf{DF~I, fixed-point ints:} scales coefficients by $2^{14}$ ($W = 14$) and shifts the rounded integer accumulator right by $W$ bits.
+  \item \textbf{DF~I, floats:} native Python \texttt{float} scalars with two delay lines ($x_1, x_2, y_1, y_2$).
+  \item \textbf{DF~II, floats (ours):} native Python \texttt{float} scalars with one shared delay line (\texttt{buffer1}, \texttt{buffer2}).
+\end{itemize}
+
+Table~\ref{tab:benchmark} and Figure~\ref{fig:t2_benchmark} summarise the timings and maximum numerical error relative to our class.
+\todo{Verify these timings on the final demo PC and note CPU / Python version used for the table.}
+Our DF~II float implementation is the fastest at \SI{1.17}{\micro\second}/sample ($3.3\times$ faster than the indexed-array lecture implementation and $2.1\times$ faster than NumPy scalars).
+In CPython, indexing a NumPy array or doing arithmetic with \texttt{numpy.float64} scalars carries per-operation dispatch and boxing overhead, whereas scalar Python \texttt{float}s stay on CPython's fast path.
+DF~II edges out DF~I (\SI{1.17}{} vs \SI{1.27}{\micro\second}/sample) because only two delay-line variables are shifted per sample instead of four.
+Fixed-point integer arithmetic is slower in Python (\SI{1.96}{\micro\second}/sample) because Python integers are arbitrary-precision objects rather than fixed-width machine words, and quantising the four cascaded sections introduces a peak error of $7.6$ steps on 16-bit input.
+\todo{Optional: if tested on a second machine / architecture (e.g.\ Will's laptop vs Saad's PC), add a short sentence comparing the numbers.}
+
+\begin{table}[H]
+  \centering
+  \caption{Per-sample execution time through 4 second-order sections (\num{20000} samples, best of 5 runs) and peak difference against \texttt{IIR2filter}. \todo{Verify final machine specs.}}
+  \label{tab:benchmark}
+  \begin{tabular}{lccc}
+    \toprule
+    Approach & Time (\si{\micro\second}/sample) & Speedup vs indexed & Max diff \\
+    \midrule
+    DF~II, floats (ours) & 1.17 & $3.28\times$ & 0 \\
+    DF~I, floats & 1.27 & $3.02\times$ & $4.4 \times 10^{-11}$ \\
+    DF~I, fixed-point ints ($W = 14$) & 1.96 & $1.96\times$ & 7.6 \\
+    DF~II, NumPy scalars & 2.46 & $1.56\times$ & 0 \\
+    DF~II, indexed arrays (notes) & 3.84 & $1.00\times$ & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{t2_benchmark.pdf}
+  \caption{Benchmark of five coding approaches for the 4-section IIR band-pass chain (\num{20000} samples, best of 5 runs).}
+  \label{fig:t2_benchmark}
+\end{figure}
 
 % =====================================================
 \section{Task 3: Callback Timing Verification and Pipeline Optimisation}
 % =====================================================
 
 \paragraph{Importance of Sampling Rate in DSP.}
+Every digital filter coefficient is tied to a specific sampling rate $f_s$ through the normalised frequency $f / f_s$.
+If the hardware samples at a different rate $f_{s,\text{actual}}$ than the design rate $f_{s,\text{design}}$, the entire frequency response scales proportionally:
+\begin{equation}
+  f_{c,\text{actual}} = f_{c,\text{design}} \frac{f_{s,\text{actual}}}{f_{s,\text{design}}}.
+\end{equation}
+In our application, a drift in $f_s$ shifts both the band-pass cut-offs and the rate low-pass time constant, and directly scales the WPM readout ($\text{WPM} = \text{rate} \times f_s \times 12$).
+Sampling rate also sets the Nyquist limit ($f_s / 2$): if $f_s$ drops unexpectedly, higher-frequency mechanical vibrations alias back into the passband.
+Even more critically in real-time DSP, each sample must be processed faster than one sampling interval ($T_s = 1 / f_s \approx \SI{995.5}{\micro\second}$ at \SI{1004.5}{\hertz}).
+If the callback regularly takes longer than $T_s$, unread packets pile up in the USB serial buffer, adding growing latency until samples are silently dropped and the time base breaks down.
+Checking $f_s$ caught a real hardware detail on the Arduino Nano Every: its internal RC oscillator runs slightly fast, delivering $\approx \SI{1004.5}{\hertz}$ instead of \SI{1000}{\hertz}, so we designed the filters around the measured rate rather than the nominal one.
 
 \paragraph{Callback Timing Check and Runtime Warning.}
+\texttt{typing\_monitor.py} monitors timing continuously while running, without blocking the callback:
+\begin{itemize}
+  \item \textbf{Per-callback execution time:} \texttt{callBack(data)} records entry and exit timestamps using \texttt{time.perf\_counter()} to measure \texttt{duration}, updating \texttt{slowest} and incrementing \texttt{overruns} whenever \texttt{duration > 1 / FS}.
+  \item \textbf{Live sampling rate and serial backlog:} Every \SI{500}{\milli\second}, \texttt{updateStatus()} runs on a separate \texttt{QTimer}. It reads \texttt{queued = board.sp.in\_waiting // 3} (3 bytes per Firmata analog sample) and computes the arrived sample rate from \texttt{arrived = samples + queued}, so a slow callback appears as overruns and backlog rather than a misleadingly low $f_s$.
+  \item \textbf{Live user warnings:} If \texttt{overruns > 0}, if $|f_s - \text{FS}| > 0.05\,\text{FS}$ (allowing for small USB packet jitter over \SI{0.5}{\second}), or if \texttt{queued > 0.1 * FS}, the status bar turns red with a clear \texttt{WARNING} message and prints the same warning to the terminal while the program is running.
+\end{itemize}
+\todo{Insert actual measured live callback timings from a real run here (e.g.\ typical/slowest callback time of \textasciitilde XX\,\si{\micro\second} out of \SI{996}{\micro\second}, 0 overruns, 0 backlog), plus a brief stress-test check (e.g.\ temporarily inserting \texttt{time.sleep(0.002)} in \texttt{callBack} to verify the red overrun and backlog warning triggers as expected).}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \draw[dashed, thick, gray] (0,0) rectangle (\textwidth, 3.4cm);
+    \node[align=center, text=red, font=\small] at (0.5\textwidth, 1.7cm)
+      {[TODO (optional): Screenshot of \texttt{typing\_monitor.py} showing normal green/black status\\
+       (\textasciitilde\SI{1004.5}{\hertz}, 0 overruns) vs red overrun/backlog warning under artificial load.]};
+  \end{tikzpicture}
+  \caption{\todo{Live runtime status and overrun warning verification in \texttt{typing\_monitor.py}.}}
+  \label{fig:t3_timing}
+\end{figure}
 
 \paragraph{End-to-End Pipeline Optimisation.}
+Keeping the full pipeline well below the \SI{995.5}{\micro\second} budget required optimising every stage around the IIR filter, not just \texttt{dofilter()}:
+\begin{itemize}
+  \item \textbf{Event-driven acquisition:} Using \texttt{pyFirmata2} callbacks avoids polling loops and sleeps while waiting for serial data.
+  \item \textbf{Decoupled \texttt{pyqtgraph} display:} Redrawing a plot inside the callback or using \texttt{matplotlib}'s \texttt{FuncAnimation} (which struggled above $\approx \SI{20}{\hertz}$ in \texttt{record.py}) adds heavy overhead. Instead, the callback only appends scalar values to two \texttt{collections.deque(maxlen=2000)} ring buffers ($O(1)$ append, no array copying or slicing), while \texttt{pyqtgraph} snapshots the buffers and redraws on a \SI{100}{\milli\second} \texttt{QTimer} using a precomputed \texttt{T\_AXIS}.
+  \item \textbf{Minimal serial writes:} The pin~13 LED write (\texttt{led.write(1)} / \texttt{led.write(0)}) is guarded by \texttt{ledCountdown} so a serial command is only sent on state transitions, never repeatedly on every sample or consecutive click.
+  \item \textbf{Deferred logging and plotting:} The callback appends tuples to an in-memory \texttt{session} list; writing \texttt{monitorN.tsv} and drawing the full matplotlib summary plot only happen after the live window closes.
+  \item \textbf{Zero-overhead startup check:} \texttt{statusTimer.start(500)} is started only after the Arduino handshake finishes and \texttt{last} is anchored, preventing spurious startup warnings.
+\end{itemize}
+\todo{Add a short quantitative summary comparing callback load before vs after pipeline optimisation (e.g.\ pure filter time \SI{1.17}{\micro\second} + total live callback time vs \SI{995.5}{\micro\second} budget, leaving $>90\%$ CPU headroom).}
 
 % =====================================================
 \section{Task 4: Filtered Results, Real-Time Demo and Critical Analysis}
 % =====================================================
 
 \paragraph{Comparison of Raw and Filtered Recordings.}
+Running \texttt{typing\_speed.py} replays the four controlled recordings sample by sample through the exact same \texttt{TypingSpeed} class used live.
+Comparing the raw and band-passed traces in Figure~\ref{fig:t1_recordings} with the detector output in Figure~\ref{fig:t4_detection} shows that the \rng{102}{393}\,\si{\hertz} band-pass completely removes the DC offset ($\approx 460$ ADC steps), low-frequency drift and \SI{40}{\hertz}/\SI{50}{\hertz} ringing: quiet sections stay below 5 ADC steps, while keystroke clicks peak well above the $\pm 20$ threshold (medians of 54 to 79 ADC steps).
+Each keystroke produces two clicks roughly \SI{100}{\milli\second} apart (key-down and key-up), so each detected click counts as $0.5$ keystrokes, with a \SI{40}{\milli\second} hold-off to stop a single click ringing across the threshold twice and a \SI{0.1}{\second} startup hold-off to ignore the initial DC step transient.
+
+Table~\ref{tab:replay} and Figure~\ref{fig:t4_wpm} summarise the detection accuracy across all four speeds.
+Every take had 32 logged key presses, zero false clicks during silence, and detected counts within $0.0\text{--}1.5$ keystrokes of ground truth ($32.5$, $32.0$, $33.5$ and $32.5$).
+Over the second half of each phrase (after the rate low-pass has risen from zero), the estimated WPM tracks the key log closely for \texttt{slow} (\SI{28}{} vs \SI{29}{\wpm}), \texttt{medium} (\SI{54}{} vs \SI{54}{\wpm}) and \texttt{ultra} (\SI{81}{} vs \SI{81}{\wpm}).
+In \texttt{fast}, a brief pause around \SI{12}{\second} (visible in Figures~\ref{fig:t1_recordings} and~\ref{fig:t4_wpm}) brings the overall key-log average down to \SI{59}{\wpm} and pulls the second-half monitor mean down to \SI{53}{\wpm}, even though the typing burst before the pause sits cleanly in the \textit{fast} band (\rng{60}{80}\,\si{\wpm}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Sample-by-sample replay of the four reference recordings through \texttt{TypingSpeed} (32 logged keys per take, 0 quiet false positives in all takes).}
+  \label{tab:replay}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Recording & Logged & Detected & Key log & Monitor mean & True & Monitor \\
+              & keys   & keys     & (\si{\wpm}) & (\si{\wpm}) & tier & tier \\
+    \midrule
+    \texttt{slow}   & 32 & 32.5 & 29.0 & 28.3 & slow   & slow \\
+    \texttt{medium} & 32 & 32.0 & 54.4 & 53.8 & normal & normal \\
+    \texttt{fast}   & 32 & 33.5 & 58.9 & 52.8 & normal & normal \\
+    \texttt{ultra}  & 32 & 32.5 & 80.9 & 81.1 & ultra  & ultra \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t4_detection.pdf}
+  \caption{Band-pass output (\rng{102}{393}\,\si{\hertz}), $\pm 20$ threshold (dotted), detected clicks (black triangles) and logged key presses (red lines) for all four reference recordings.}
+  \label{fig:t4_detection}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{t4_wpm.pdf}
+  \caption{Estimated typing speed from the 1st-order rate low-pass filter ($f_c = \SI{0.2}{\hertz}$) for all four reference recordings, with the four speed tiers marked.}
+  \label{fig:t4_wpm}
+\end{figure}
 
 \paragraph{Real-Time Demonstration.}
+\todo{Record a clean live session with the final \texttt{typing\_monitor.py} (\rng{102}{393}\,\si{\hertz}, threshold 20), replace the placeholder below with \texttt{t4\_monitor1.pdf}, add the YouTube video link, and describe what is shown (raw vs filtered trace, live WPM/tier transitions, LED blinking on keystrokes, and callback timing readout).}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \draw[dashed, thick, gray] (0,0) rectangle (\textwidth, 4.8cm);
+    \node[align=center, text=red, font=\small] at (0.5\textwidth, 2.4cm)
+      {[TODO: Replace with \texttt{\textbackslash includegraphics[width=\textbackslash textwidth]\{t4\_monitor1.pdf\}}\\
+       after recording a fresh live run with the final \rng{102}{393}\,\si{\hertz}, threshold 20 settings.]};
+  \end{tikzpicture}
+  \caption{\todo{Live session recorded by \texttt{typing\_monitor.py}: raw signal (top), \rng{102}{393}\,\si{\hertz} band-pass with detected clicks (middle), and live typing speed (bottom).}}
+  \label{fig:t4_live}
+\end{figure}
 
 \paragraph{Critical Analysis.}
+Overall, the system achieves reliable real-time keystroke detection and typing-speed classification under controlled conditions: keystroke counts are within 1.5 keys on 32-key phrases, quiet false positives are zero, and live filtering runs well inside the \SI{995.5}{\micro\second} sampling interval.
+However, several practical limitations remain:
+
+\begin{itemize}
+  \item \textbf{Two-click assumption and typing style:} Treating each click as $0.5$ keystrokes works well when key-down and key-up events are separated by more than the \SI{40}{\milli\second} hold-off (for instance, single-finger or steady typing). During rapid overlapping touch-typing, two keys pressed within \SI{40}{\milli\second} merge into one click, while a gentle key release can stay below threshold, producing small fractional errors ($32.5$ or $33.5$ instead of $32$).
+  \item \textbf{Mechanical and environmental sensitivity:} The piezo disc responds to any vibration coupled into the keyboard. Bumping the desk, resting palms heavily, tapping near the sensor, or changing keyboard model changes click amplitude and can trigger false clicks or saturate the ADC. Calibration is therefore specific to the keyboard, sensor placement and typist; gamifying the output into four broad tiers (\textit{slow}, \textit{normal}, \textit{fast}, \textit{ultra}) makes the display more forgiving than quoting exact WPM.
+  \item \textbf{Word-count definition:} Using the standard convention of 5 keystrokes per word means every physical press (Shift, Backspace, punctuation and corrections) counts equally. Real-world typing with mistakes therefore inflates the measured gross WPM relative to net text produced.
+  \item \textbf{Smoothing lag vs ripple:} The \SI{0.2}{\hertz} rate low-pass ($\tau \approx \SI{0.8}{\second}$) keeps the WPM trace readable, but introduces a \rng{2}{3}\,\si{\second} rise and decay time (Figure~\ref{fig:t4_wpm}). Short bursts of typing take a couple of seconds to reach steady state, and brief hesitations (such as the pause in \texttt{fast}) pull the average down noticeably.
+  \item \textbf{Hardware and front-end limits:} Single-sample serial/ADC glitches (values $>1$ or stuck at code 512, likely linked to USB power/Firmata framing) had to be dropped in software with an \texttt{if} check. In addition, the passive 1st-order RC anti-aliasing filter ($f_c \approx \SI{530.5}{\hertz}$) only rolls off at \SI{-20}{\decibel}/decade above Nyquist, so sharp high-frequency impact transients can partially alias, and the \SI{5.1}{\volt} Zener diode protects the \SI{5}{\volt} op-amp and Arduino pin electrically without preventing heavy strikes above \SI{1.5}{\volt} from clipping at ADC code 1023.
+\end{itemize}
+\todo{Review critical analysis after recording the final demo video --- add any specific observations from the live run (e.g.\ if heavy strikes clipped or if a test with Shift/Backspace/corrections was recorded to quantify overcounting).}
 
 %------------------------------------------------------------------------------------------------------------------------------------------------------
-\pagebreak
+\clearpage
 % =====================================================
 \appendix
 
 \section{Acknowledgement of GenAI Use}
 % =====================================================
-\textbf{Tools:}\\
-\textbf{Use:}
+\todo{Fill in at the end before submission: list exact tool name, version, publisher, how each tool was used, and what work we contributed ourselves (following UoG GenAI guidance).}
 
 \section{Usage Instructions}
 % =====================================================
+From a terminal, while in the project folder, install the required Python packages:
+\begin{verbatim}
+pip install numpy scipy matplotlib pyfirmata2 pyqtgraph PyQt6
+\end{verbatim}
+The offline analysis, unit tests, benchmark and replay scripts run without an Arduino attached (using the recordings in \texttt{data/recordings/}):
+\begin{verbatim}
+python3 filter_design.py
+python3 test_iir.py
+python3 benchmark.py
+python3 typing_speed.py
+\end{verbatim}
+Each script displays its plots with \texttt{plt.show()} and saves vector copies to \texttt{Report/figs/} via \texttt{saveSVGPDF.py}.
+\todo{Update this sentence if \texttt{saveSVGPDF.py} is removed before creating the final submission zip.}
 
-\section{Python Code}
+For live operation, upload \texttt{cpp/StandardFirmata/StandardFirmata.ino} (StandardFirmata with \texttt{analogReference(INTERNAL1V5);} added in \texttt{setup()}) to an Arduino Nano Every with the analogue front-end connected to \texttt{A0}, then run:
+\begin{verbatim}
+python3 typing_monitor.py
+\end{verbatim}
+Closing the live window saves the session to \texttt{data/monitor/monitorN.tsv} and opens the summary plot.
+To capture new reference recordings with key logging, run \texttt{python3 record.py}, click the plot window, type, and close the window to save.
+
+\section{Code}
 % =====================================================
+\todo{Confirm final list of submitted files matches the zip archive byte-for-byte before submitting.}
 
 \subsection{iir\_filter.py}
 \lstinputlisting{../iir_filter.py}
@@ -253,10 +605,21 @@ Mechanical vibrations from keystrokes are detected using a \SI{60}{\milli\metre}
 \subsection{filter\_design.py}
 \lstinputlisting{../filter_design.py}
 
+\subsection{typing\_speed.py}
+\lstinputlisting{../typing_speed.py}
+
 \subsection{typing\_monitor.py}
 \lstinputlisting{../typing_monitor.py}
 
 \subsection{record.py}
 \lstinputlisting{../record.py}
+
+\subsection{saveSVGPDF.py}
+\todo{Keep if \texttt{saveSVGPDF.py} is included in the submission zip; remove otherwise.}
+\lstinputlisting{../saveSVGPDF.py}
+
+\subsection{StandardFirmata.ino (Arduino Firmware)}
+Only one line was added to the stock \texttt{StandardFirmata} sketch: line~782 in \texttt{setup()} calls \texttt{analogReference(INTERNAL1V5);} to select the \SI{1.5}{\volt} internal ADC reference.
+\lstinputlisting[language=C++]{../cpp/StandardFirmata/StandardFirmata.ino}
 
 \end{document}

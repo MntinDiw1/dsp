@@ -20,7 +20,8 @@ L = 256 # samples per window (~0.25 s)
 # load a recording: samples in ADC steps, measured fs and the sample index of each logged key press
 def load(speed):
     path = BASE_DIR / "data" / "recordings" / f"good_test_{speed}.tsv"
-    header = [line[2:] for line in open(path) if line.startswith("#")]
+    with open(path) as f:
+        header = [line[2:] for line in f if line.startswith("#")]
     fs = float(header[0].split()[2]) # measured fs saved by record.py
     keys = np.array([int(line.split("\t")[0]) for line in header[2:]])
 
@@ -38,6 +39,7 @@ def spectrum_dbfs(windows):
 
 # --- PLOTS ---
 if __name__ == "__main__":
+    from saveSVGPDF import save_fig
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained") # one row each
     fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
 
@@ -52,7 +54,7 @@ if __name__ == "__main__":
         ax.plot(t, y, linewidth=0.5, label=f"band-pass {LOW}-{HIGH} Hz")
         for k in keys:
             ax.axvline(k / fs, color="r", alpha=0.3) # logged key presses
-        ax.set_title(f"good_test_{speed}")
+        ax.set_title(f"{speed.capitalize()} (good_test_{speed})")
 
         # keystroke windows start 150 samples (~150 ms) before each logged key: the piezo leads the key log
         keystroke = [x[k-150 : k-150+L] for k in keys if 150 <= k <= len(x) - L + 150]
@@ -66,8 +68,8 @@ if __name__ == "__main__":
     axes[-1].set_xlabel("Time (s)")
     fig.supylabel("Signal (ADC steps, DC removed)")
 
-    ax_key.set_title("good_test_x: keystrokes")
-    ax_quiet.set_title("good_test_x: quiet (noise floor)")
+    ax_key.set_title("Keystroke spectra")
+    ax_quiet.set_title("Quiet (noise floor) spectra")
     # band-pass response on a second y axis, over both spectra
     f_bp, H_bp = signal.sosfreqz(SOS, worN=np.linspace(1, FS/2, 500, endpoint=False), fs=FS) # H = 0 at DC and fs/2
     for ax in (ax_key, ax_quiet):
@@ -77,7 +79,10 @@ if __name__ == "__main__":
         gain.plot(f_bp, 20*np.log10(np.abs(H_bp)), "k:")
         gain.set_ylim(-40, 3)
         gain.set_ylabel("Band-pass gain (dB, dotted)")
+        gain.grid(False)
     ax_quiet.set_xlabel("Frequency (Hz)")
 
     print("SOS coefficients [b0, b1, b2, a0, a1, a2]:\n", SOS)
+    save_fig(fig, "t1_recordings")
+    save_fig(fig_spectra, "t1_spectra")
     plt.show()

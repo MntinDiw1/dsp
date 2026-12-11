@@ -11,6 +11,7 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
 from filter_design import FS, LOW, HIGH, BASE_DIR
 from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
+from saveSVGPDF import save_fig
 
 
 PORT = Arduino.AUTODETECT
@@ -57,7 +58,7 @@ l.addWidget(speedLabel)
 statusLabel = QtWidgets.QLabel("Waiting for samples...")
 l.addWidget(statusLabel)
 
-rawPlot =QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
+rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
 filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted: detection threshold", (-400, 400))
 for limit in (THRESHOLD, -THRESHOLD):
     filteredPlot.pw.addItem(pg.InfiniteLine(limit, angle=0, pen=pg.mkPen("r", style=QtCore.Qt.PenStyle.DotLine)))
@@ -88,8 +89,9 @@ def callBack(data):
     rawPlot.addData(x)
     filteredPlot.addData(y)
 
-    if click: # pyFirmata2 only sends a message when the pin value changes
-        led.write(1)
+    if click:
+        if not ledCountdown: # only send a serial write when turning the LED on
+            led.write(1)
         ledCountdown = LED_TIME
     elif ledCountdown:
         ledCountdown -= 1
@@ -130,18 +132,17 @@ def updateStatus():
         print(warning)
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
-statusTimer = QtCore.QTimer()
-statusTimer.timeout.connect(updateStatus)
-statusTimer.start(500)
-
-
 # --- START ---
 board = Arduino(PORT)
 led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
-board.samplingOn(1000 / samplingRate)
+board.samplingOn(1000 // samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
 last, lastArrived = time.perf_counter(), 0 # start of the first status period
+
+statusTimer = QtCore.QTimer()
+statusTimer.timeout.connect(updateStatus)
+statusTimer.start(500)
 
 mw.show()
 pg.exec()
@@ -162,4 +163,5 @@ np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
 print(f"Saved monitor{n}: {len(out)} samples")
 
 plot_run(out, f"monitor{n}")
+save_fig(plt.gcf(), f"t4_monitor{n}")
 plt.show()

@@ -58,10 +58,12 @@ def plot_run(out, name):
     ax_raw.set_title(f"{name}: raw")
     ax_raw.set_ylabel("ADC steps")
 
+    marker_y = max(300.0, float(np.max(np.abs(out[:, 1]))) * 1.05) if len(out) else 300.0
     ax_bp.plot(t, out[:, 1], linewidth=0.5)
-    ax_bp.plot(clicks, np.full(len(clicks), 300), "kv", markersize=4, label="detected click")
+    ax_bp.plot(clicks, np.full(len(clicks), marker_y), "kv", markersize=4, label="detected click")
     for limit in (THRESHOLD, -THRESHOLD):
         ax_bp.axhline(limit, color="k", linestyle=":")
+    ax_bp.set_ylim(top=marker_y * 1.18)
     ax_bp.set_title(f"Band-pass {LOW}-{HIGH} Hz: {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
     ax_bp.set_ylabel("ADC steps")
     ax_bp.legend(loc="upper right")
@@ -69,14 +71,16 @@ def plot_run(out, name):
     ax_wpm.plot(t, out[:, 3])
     for limit, label in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
-        ax_wpm.text(0, limit + 1, label)
+        ax_wpm.text(0.99, limit + 1, label, ha="right", va="bottom",
+                    transform=ax_wpm.get_yaxis_transform(), fontsize=8, alpha=0.8)
     ax_wpm.set_title("Typing speed")
     ax_wpm.set_xlabel("Time (s)")
-    ax_wpm.set_ylabel("WPM (5 keystrokes per word)")
+    ax_wpm.set_ylabel("Speed (WPM)")
 
 
 # --- REPLAY THE RECORDINGS ---
 if __name__ == "__main__":
+    from saveSVGPDF import save_fig
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")
 
@@ -88,17 +92,18 @@ if __name__ == "__main__":
             y, click = monitor.process(v)
             out.append((y, click, monitor.wpm))
         out = np.array(out) # columns: band-pass, click, WPM
-        t =np.arange(len(x)) / fs
+        t = np.arange(len(x)) / fs
         clicks = t[out[:, 1] > 0]
         typed = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12 # WPM from the key log
 
         ax.plot(t, out[:, 0], linewidth=0.5, label="band-pass")
-        ax.plot(clicks, np.full(len(clicks), 300), "kv", markersize=4, label="detected click")
+        ax.plot(clicks, np.full(len(clicks), 260), "kv", markersize=4, label="detected click")
         for k in keys:
             ax.axvline(k / fs, color="r", alpha=0.3) # logged key presses
         for limit in (THRESHOLD, -THRESHOLD):
             ax.axhline(limit, color="k", linestyle=":")
-        ax.set_title(f"good_test_{speed}: {len(keys)} keys logged, {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
+        ax.set_ylim(-260, 340)
+        ax.set_title(f"{speed.capitalize()}: {len(keys)} keys logged, {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
 
         ax_wpm.plot(t, out[:, 2], label=f"{speed} (key log: {typed:.0f} WPM)")
         print(f"{speed}: {len(keys)} keys, {len(clicks) / 2:.1f} detected, key log {typed:.0f} WPM, "
@@ -110,10 +115,13 @@ if __name__ == "__main__":
 
     for limit, name in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
-        ax_wpm.text(0.2, limit + 1, name)
+        ax_wpm.text(0.01, limit + 1, name, va="bottom",
+                    transform=ax_wpm.get_yaxis_transform(), fontsize=8, alpha=0.8)
     ax_wpm.set_title("Typing speed from the detected clicks (rate low-pass)")
     ax_wpm.set_xlabel("Time (s)")
-    ax_wpm.set_ylabel("WPM (5 keystrokes per word)")
+    ax_wpm.set_ylabel("Speed (WPM, 5 keystrokes per word)")
     ax_wpm.legend()
 
+    save_fig(fig, "t4_detection")
+    save_fig(fig_wpm, "t4_wpm")
     plt.show()

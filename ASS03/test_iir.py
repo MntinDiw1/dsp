@@ -11,7 +11,7 @@ q = 10
 si = complex(-np.pi*f/q, np.pi*f*np.sqrt(4-(1/(q**2))))
 b0 = 1
 b1 = -1
-a1 = np.real(-(np.exp(si)+np.exp(np.conjugate(si)))) # eventhough complex part is very small, turn into real as may be trace
+a1 = np.real(-(np.exp(si)+np.exp(np.conjugate(si)))) # even though complex part is very small, turn into real as may be trace
 a2 = np.exp(2*np.real(si))
 
 
@@ -63,6 +63,7 @@ print("unit tests passed")
 # only when this file is run, not when it is imported
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
+    from saveSVGPDF import save_fig
     fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), layout="constrained")
 
     ax_time.plot(h[:100], label="resonator")
@@ -91,4 +92,5 @@ if __name__ == "__main__":
     ax_phase.set_ylabel("Phase (degrees)")
     ax_phase.legend()
 
+    save_fig(fig, "t2_tests")
     plt.show()
