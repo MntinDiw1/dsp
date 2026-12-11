@@ -8,7 +8,7 @@ from scipy import signal
 from iir_filter import IIRfilter
 
 FS = 1004.5 # measured sampling rate (Hz), StandardFirmata (good_test recordings: 1003.8 to 1004.7)
-LOW, HIGH = 100, 450 # band-pass edges (Hz): removes DC, drift, mains and the 40 Hz ringing, keeps the keystroke spikes
+LOW, HIGH = 102, 393 # band-pass edges (Hz): removes DC, drift, mains and the 40 Hz ringing, keeps the keystroke spikes
 SOS = signal.butter(4, [LOW, HIGH], 'bandpass', fs=FS, output='sos') # 8th order = 4 sections: 40 Hz -34 dB, 50 Hz -26 dB
 
 BASE_DIR = Path(__file__).resolve().parent

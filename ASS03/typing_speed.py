@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from iir_filter import IIRfilter
 from filter_design import FS, LOW, HIGH, SOS, RECORDINGS, load
 
-THRESHOLD = 25 # ADC steps: quiet stays below 5, click peaks have medians of 65 to 95 (good_test recordings)
+THRESHOLD = 20 # ADC steps: quiet stays below 5, click peaks have medians of 65 to 95 (good_test recordings)
 HOLDOFF = int(0.04 * FS) # samples: one click lasts up to ~40 ms, a shorter hold-off counts it twice
 RATE_FC = 0.2 # Hz: rate low-pass cut-off, time constant 1/(2 pi fc) = 0.8 s
 LEVELS = [(80, "ultra"), (60, "fast"), (40, "normal"), (0, "slow")] # (lowest WPM, level)
