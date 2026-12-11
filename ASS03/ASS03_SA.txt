@@ -23,3 +23,40 @@ pizo_basic.ino:
         - Start polling in Python: board.analog[0].enable_reporting()
         - Stop polling in Python:  board.analog[0].disable_reporting() (or board.exit())
     - record.py note: record.py already calls enable_reporting() on startup and board.exit() on close, so it works without code changes. If we want to manually start/stop (pause/resume) polling mid-run in record.py, adapt record.py to toggle board.analog[0].enable_reporting() and board.analog[0].disable_reporting().
+
+
+11/12/2026 TDL (Except report and Video and submission )
+    Status      Task:
+GENERAL
+    Incomp      Delete old recordings
+    Incomp      Setup Photos
+    Incomp      sort Appendix C (add everything that will be submitted)
+    Incomp      compile plots for the report (and add placeholder plots and image figures)
+TYPINGMONITOR.py
+    Incomp      move statusTimer.start() after board = arduino(PORT) and last = time.perf_counter()
+    Incomp      Gaurd led.write(1) so we dont send repeated signals
+ALL:
+    Incomp      Clean/optimise figures
+    Incomp      Add 
+saveSVGPDF.py
+    Incomp      write the content for and import the save function into every plot code so it exports to .\Report\figs folder
+    Incomp      wut is __slots__
+    Incomp      SPELL CHECK EVERYTHING
+    Complt      TIKZ figure check
+
+Notes:
+Vid ideas: 
+infomercail (definately)
+    1. directed to Evil Inc. co. Pvt. Ltd. to track productivity
+    2. To detect when actual people are writing actual code instead of promting LLMs; (WE ARE AN AI FIRST ORG!!)
+    3. Smth boring Like RSI
+will defo be like BCS style add maybe like 2000s or 90s style aswell
+
+optimise.py will not be submitted; and the plots need to simploified/cleaned for use in the report.
+
+Ignore genAI ack rn will fix at end
+
+only keep standardfirmata ino in appendix C
+
+Talk about optomise in report
+
