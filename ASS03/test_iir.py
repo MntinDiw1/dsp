@@ -17,10 +17,8 @@ a2 = np.exp(2*np.real(si))
 
 # --- UNIT TESTS ---
 
-'''Note: these are test values, not keystroke filter design. Any choice works as long as:
-1. 0 < f < 0.5
-2. q > 0.5, so poles stay complex (q = 0.5 gives a double real pole)
-3. ringing dies out in N samples'''
+# these are test values, not the keystroke filter design. Any choice works as long as:
+# 0 < f < 0.5, q > 0.5 (q = 0.5 gives a double real pole) and the ringing dies out within N samples
 
 # filter x one sample at a time through a new chain (no memory left from other tests)
 def response(sos, x):
@@ -62,7 +60,7 @@ print("unit tests passed")
 
 
 # --- PLOTS ---
-# Plot (only when this file is run, not when it is imported)
+# only when this file is run, not when it is imported
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
     fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), layout="constrained")
