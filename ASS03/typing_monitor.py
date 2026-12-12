@@ -18,6 +18,7 @@ PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
 T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s), computed once
+T_SAMPLE = 1 / FS # sampling interval (s): the time budget of one callback
 
 
 # --- PLOTS ---
@@ -101,7 +102,7 @@ def callBack(data):
     duration = time.perf_counter() - start
     if duration > slowest:
         slowest = duration
-    if duration > 1 / FS:
+    if duration > T_SAMPLE:
         overruns += 1
 
 
@@ -115,7 +116,7 @@ def updateStatus():
     queued = board.sp.in_waiting // 3 # samples waiting in the serial buffer (3 bytes each)
     arrived = samples + queued
     fs = (arrived - lastArrived) / (now - last)
-    speedLabel.setText(f"{level(monitor.wpm)} ({monitor.wpm:.0f} WPM)")
+    speedLabel.setText(f"{level(monitor.wpm)} (~{monitor.wpm:.0f} WPM)") # the level is the output, the WPM is approximate
 
     warning = ""
     if overruns:
@@ -125,12 +126,13 @@ def updateStatus():
     if queued > 0.1 * FS: # more than 0.1 s of samples waiting: the whole pipeline is not keeping up
         warning += f" WARNING: processing is falling behind ({queued} samples waiting)."
 
-    statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {1e6 / FS:.0f} us, "
+    statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {T_SAMPLE * 1e6:.0f} us, "
                         f"backlog {queued} samples.{warning}")
     statusLabel.setStyleSheet("color: red" if warning else "")
     if warning:
         print(warning)
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
+
 
 # --- START ---
 board = Arduino(PORT)
