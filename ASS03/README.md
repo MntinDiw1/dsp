@@ -1,7 +1,7 @@
 # Real-time typing speed monitor (ENG4053 DSP, Assignment 3)
 
 A piezo disc on the keyboard picks up the click of every key. An Arduino Nano Every samples it at ~1004.5 Hz
-(pyFirmata2 callbacks), our IIR filter chain band-passes it (102-393 Hz), the clicks are counted and an
+(pyFirmata2 callbacks), our IIR filter chain band-passes it (100-395 Hz), the clicks are counted and an
 IIR low-pass turns them into words per minute, shown as a level: slow, normal, fast or ultra.
 
 ## Files
@@ -10,7 +10,7 @@ IIR low-pass turns them into words per minute, shown as a level: slow, normal, f
 - `benchmark.py`: speed of different coding approaches for the 2nd order section (Task 2)
 - `filter_design.py`: recordings, their spectra and the band-pass design (SOS coefficients) (Task 1)
 - `typing_speed.py`: click detector and typing speed; run it to replay the recordings through the real-time code (Task 4)
-- `typing_monitor.py`: real-time demo: raw and filtered signal, typing speed, callback timing check; when the window closes it saves the run to `data/monitor/monitorN.tsv` and plots it (Tasks 3, 4)
+- `typing_monitor.py`: real-time demo: raw and filtered signal, typing speed, keystrokes detected / typed (type into its window), a green circle that flashes per detected keystroke, callback timing check; when the window closes it saves the run to `data/monitor/monitorN.tsv` and plots it (Tasks 3, 4)
 - `record.py`: records the piezo signal and the key presses to `data/recordings/`
 - `saveSVGPDF.py`: helper that saves matplotlib figures as PDF and SVG in `Report/figs/`
 - `data/recordings/good_test_<speed>.tsv`: reference recordings with their key log (slow, medium, fast, ultra)

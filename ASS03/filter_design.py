@@ -9,8 +9,8 @@ from iir_filter import IIRfilter
 
 
 FS = 1004.5 # measured sampling rate (Hz), StandardFirmata (good_test recordings: 1003.8 to 1004.7)
-LOW, HIGH = 102, 393 # band-pass edges (Hz): removes DC, drift, mains and the 40 Hz ringing, keeps the keystroke spikes
-SOS = signal.butter(4, [LOW, HIGH], 'bandpass', fs=FS, output='sos') # 8th order = 4 sections: 40 Hz -37 dB, 50 Hz -29 dB
+LOW, HIGH = 100, 395 # band-pass edges (Hz): removes DC, drift, mains and the 40 Hz ringing, keeps the keystroke spikes
+SOS = signal.butter(4, [LOW, HIGH], 'bandpass', fs=FS, output='sos') # 8th order = 4 sections: 40 Hz -36 dB, 50 Hz -28 dB
 
 BASE_DIR = Path(__file__).resolve().parent
 RECORDINGS = ["slow", "medium", "fast", "ultra"] # data/recordings/good_test_<speed>.tsv: Dell keyboard, StandardFirmata

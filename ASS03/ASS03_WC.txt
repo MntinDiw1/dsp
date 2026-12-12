@@ -4,6 +4,13 @@
 - Show iterative process of our system design (sensors, damping, anti alias)
 - Normalise fft and divide by N so they never go above 0 db (full scale)
 - Change optomise.py so it reads nicer abd uis submittable (acknoweldege flaws)
+- Improve test cases + plot text for that
+- Clean APP UI to make it simpler
+
+- In the report: 
+    - include a comparison of bandpass filtering results vs leaky.py (integrating) and justify final choice. (TUNED MANUALLY - OMIT OPTOMISE.PY)
+    - Mention testing with power supply to fix ADC glitch
+
 
 --- Questions ---    
 
