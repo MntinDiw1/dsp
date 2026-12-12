@@ -1,6 +1,7 @@
 # Task 2 - benchmark: time per sample of different coding approaches for the 2nd order section
 
 import time
+import platform
 import numpy as np
 import matplotlib.pyplot as plt
 from iir_filter import IIR2filter
@@ -30,6 +31,11 @@ class IIR2filterIndexed:
         self.buffer2 = self.buffer1
         self.buffer1 = acc_input
         return acc_output
+
+# the same with python float lists: indexing a numpy array returns numpy scalars, a list returns floats
+class IIR2filterIndexedList(IIR2filterIndexed):
+    def __init__(self, b, a):
+        super().__init__(b.tolist(), a.tolist())
 
 # DF I: one accumulator, two delay lines (input and output)
 class IIR2filterDF1:
@@ -79,10 +85,14 @@ def run(section_class, x):
     return (time.perf_counter() - t0) / len(x), y
 
 approaches = {"DF II, floats (ours)": IIR2filter, "DF II, numpy scalars": IIR2filterNumpy,
-              "DF II, indexed arrays (notes)": IIR2filterIndexed, "DF I, floats": IIR2filterDF1,
-              "DF I, fixed point ints (notes)": IIR2filterInt}
+              "DF II, indexed numpy arrays (notes)": IIR2filterIndexed, "DF II, indexed float lists": IIR2filterIndexedList,
+              "DF I, floats": IIR2filterDF1, "DF I, fixed point ints (notes)": IIR2filterInt}
 x = np.random.default_rng(0).integers(-2**15, 2**15, 20000).tolist() # 16 bit samples as python ints, as in the notes
 y_ours = run(IIR2filter, x)[1]
+
+# timings depend on the machine: print it and put it on the plot
+MACHINE = f"{platform.processor() or platform.machine()}, {platform.system()} {platform.release()}, Python {platform.python_version()}"
+print(MACHINE)
 
 times = []
 for name, section_class in approaches.items():
@@ -99,7 +109,7 @@ ax.set_xlim(0, max(times) * 1.18)
 for bar, t_us in zip(bars, times):
     ax.text(t_us + max(times) * 0.02, bar.get_y() + bar.get_height() / 2,
             f"{t_us:.2f} $\\mu$s", va="center", fontsize=8)
-ax.set_title(f"IIR filter speed ({len(SOS)} second-order sections)")
+fig.suptitle(f"IIR filter speed ({len(SOS)} second-order sections)\n{MACHINE}") # across the whole figure: the machine line is long
 ax.set_xlabel(f"Time per sample through {len(SOS)} sections ($\\mu$s)")
 ax.grid(axis="y", visible=False)
 save_fig(fig, "t2_benchmark")

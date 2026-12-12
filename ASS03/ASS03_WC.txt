@@ -3,6 +3,7 @@
 - Show iterative process of setting IIR cutoffs
 - Show iterative process of our system design (sensors, damping, anti alias)
 - Normalise fft and divide by N so they never go above 0 db (full scale)
+- Change optomise.py so it reads nicer abd uis submittable (acknoweldege flaws)
 
 --- Questions ---    
 

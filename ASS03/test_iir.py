@@ -4,28 +4,24 @@
 import numpy as np
 from iir_filter import IIRfilter
 
-# resonator (Bernd's matched z-transform video), T=1 so f is f/fs
-f = 0.1
-# Q factor
-q = 10
-si = complex(-np.pi*f/q, np.pi*f*np.sqrt(4-(1/(q**2))))
-b0 = 1
-b1 = -1
-a1 = np.real(-(np.exp(si)+np.exp(np.conjugate(si)))) # even though complex part is very small, turn into real as may be trace
-a2 = np.exp(2*np.real(si))
-
 
 # --- UNIT TESTS ---
-
-# these are test values, not the keystroke filter design. Any choice works as long as:
-# 0 < f < 0.5, q > 0.5 (q = 0.5 gives a double real pole) and the ringing dies out within N samples
-
 # filter x one sample at a time through a new chain (no memory left from other tests)
 def response(sos, x):
     chain = IIRfilter(sos)
     return np.array([chain.dofilter(v) for v in x])
 
 # 1. Arrange (setup inputs and conditions)
+# resonator (Bernd's matched z-transform video), T=1 so f is f/fs
+# these are test values, not the keystroke filter design. Any choice works as long as:
+# 0 < f < 0.5, q > 0.5 (q = 0.5 gives a double real pole) and the ringing dies out within N samples
+f = 0.1
+q = 10 # Q factor
+si = complex(-np.pi*f/q, np.pi*f*np.sqrt(4-(1/(q**2))))
+b0 = 1
+b1 = -1
+a1 = np.real(-(np.exp(si)+np.exp(np.conjugate(si)))) # conjugate poles: the sum is real, np.real makes it a float
+a2 = np.exp(2*np.real(si))
 resonator = [b0, b1, 0, 1, a1, a2] # one SOS row [b0, b1, b2, a0, a1, a2]
 first_order = [0.1, 0, 0, 1, -0.9, 0] # b2 = a2 = 0: y[n] = 0.1 x[n] + 0.9 y[n-1]
 delay = [0, 0, 1, 1, 0, 0] # only b2: y[n] = x[n-2]
@@ -38,7 +34,7 @@ n = np.arange(N)
 w = np.arange(0.01, np.pi, 0.01) # from just above DC: the resonator's zero at DC would be -inf dB
 z = np.exp(1j*w)
 h_expected = [1, -1 - a1, a1**2 - a2 + a1] # first 3 samples by hand from the difference equation
-H = (1-z**-1)/(1-(np.exp(si)+np.exp(np.conjugate(si)))*z**-1 + np.exp(2*np.real(si))*z**-2) # resonator
+H = (b0 + b1*z**-1)/(1 + a1*z**-1 + a2*z**-2) # resonator
 H_first_order = 0.1/(1 - 0.9*z**-1)
 
 # 2. Act (call the function under test)

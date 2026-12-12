@@ -14,6 +14,7 @@ IIR low-pass turns them into words per minute, shown as a level: slow, normal, f
 - `record.py`: records the piezo signal and the key presses to `data/recordings/`
 - `saveSVGPDF.py`: helper that saves matplotlib figures as PDF and SVG in `Report/figs/`
 - `data/recordings/good_test_<speed>.tsv`: reference recordings with their key log (slow, medium, fast, ultra)
+- `data/monitor/monitorN.tsv`: live runs saved by `typing_monitor.py`, one row per sample: raw, band-pass, click, WPM
 - `cpp/StandardFirmata/`: Arduino firmware: StandardFirmata with one added line, `analogReference(INTERNAL1V5)`
 
 ## Running
@@ -22,4 +23,5 @@ Python 3 with numpy, scipy, matplotlib, pyfirmata2, pyqtgraph and PyQt6:
     pip install numpy scipy matplotlib pyfirmata2 pyqtgraph PyQt6
 
 Every script runs without the Arduino except `typing_monitor.py` and `record.py`, which need the
-board with the firmware above, piezo on A0.
+board with the firmware above, piezo on A0. On Ubuntu the serial port needs the `dialout` group:
+`sudo usermod -aG dialout $USER`, then log out and back in.

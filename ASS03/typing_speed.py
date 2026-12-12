@@ -58,7 +58,7 @@ def plot_run(out, name):
     ax_raw.set_title(f"{name}: raw")
     ax_raw.set_ylabel("ADC steps")
 
-    marker_y = max(300.0, float(np.max(np.abs(out[:, 1]))) * 1.05) if len(out) else 300.0
+    marker_y = max(300, 1.05 * np.max(np.abs(out[:, 1]))) # click markers just above the largest peak
     ax_bp.plot(t, out[:, 1], linewidth=0.5)
     ax_bp.plot(clicks, np.full(len(clicks), marker_y), "kv", markersize=4, label="detected click")
     for limit in (THRESHOLD, -THRESHOLD):
