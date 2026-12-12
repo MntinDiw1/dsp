@@ -26,8 +26,9 @@ def level(wpm):
 
 # --- DETECTOR ---
 class TypingSpeed:
-    def __init__(self):
-        self.bandpass = IIRfilter(SOS)
+    def __init__(self, sos=SOS, threshold=THRESHOLD): # optimise.py tries other band-passes and thresholds
+        self.bandpass = IIRfilter(sos)
+        self.threshold = threshold
         self.rate = IIRfilter(lowpass(RATE_FC))
         self.holdoff = int(0.1 * FS) # ignore the band-pass start-up transient (the step to the DC level)
         self.wpm = 0.0
@@ -39,7 +40,7 @@ class TypingSpeed:
         click = 0.0
         if self.holdoff:
             self.holdoff -= 1
-        elif abs(y) > THRESHOLD:
+        elif abs(y) > self.threshold:
             click = 0.5 # each key clicks twice (down and up), so a click is half a keystroke
             self.holdoff = HOLDOFF
 

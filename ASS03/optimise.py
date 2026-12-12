@@ -1,289 +1,143 @@
-# Monte Carlo optimisation of band-pass cut-offs (LOW, HIGH) and click THRESHOLD
-# Uses the ASS03 IIR filter design (4th-order Butterworth SOS + matched-z 1st-order rate LPF)
-# across all 4 controlled recordings in data/recordings/.
+# Task 1 - search for the band-pass edges and the click threshold (offline, random trials)
+# every trial is scored on the four recordings that the accuracy is later measured on,
+# so the result is tuned to this keyboard, typist and room
 
-import time
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy import signal
 from iir_filter import IIRfilter
 from filter_design import FS, RECORDINGS, load
-from typing_speed import HOLDOFF, RATE_FC, LEVELS, lowpass, level
+from typing_speed import TypingSpeed, HOLDOFF, RATE_FC, LEVELS, level
 from saveSVGPDF import save_fig
 
-# --- Search settings ---
-SEED = 42
-N_BP_TRIALS = 150       # random (LOW, HIGH) filter pairs
-N_THR_PER_BP = 12       # random THRESHOLD values tested per filtered pair -> 1800 total trials
-LOW_RANGE = (30.0, 220.0)     # Hz (stay above DC/drift and below main click band)
-HIGH_RANGE = (180.0, 490.0)   # Hz (stay below Nyquist = FS / 2 ~ 502.25 Hz)
-MIN_BW = 60.0                 # minimum passband width (HIGH - LOW) in Hz
-THR_RANGE = (8.0, 120.0)      # ADC steps
-ORDER = 4                     # matches filter_design.py: butter(4, ..., 'bandpass') = 4 SOS sections
-START_HOLDOFF = int(0.1 * FS) # matches TypingSpeed.__init__ start-up blanking
-BASELINE = (100.0, 450.0, 25.0) # initial hand-tuned settings before Monte Carlo sweep
 
-A_RATE = float(np.exp(-2 * np.pi * RATE_FC / FS))
+N_PAIRS = 150 # random (LOW, HIGH) pairs, plus the initial pair
+N_THR = 12 # random thresholds per pair: 151 x 12 = 1812 trials
+LOW_RANGE = (30, 220) # Hz
+HIGH_RANGE = (180, 490) # Hz, below Nyquist (502 Hz)
+MIN_BW = 60 # Hz, narrowest pass band
+THR_RANGE = (8, 120) # ADC steps
+INITIAL = (100, 450, 25) # hand-tuned LOW, HIGH, THRESHOLD before the search
+START = int(0.1 * FS) # start-up hold-off, as in TypingSpeed
+A = np.exp(-2*np.pi*RATE_FC/FS) # pole of the rate low-pass
 
-
-def filter_recording(x, sos):
-    """Run one recording through our real-time IIRfilter one sample at a time."""
-    chain = IIRfilter(sos)
-    return np.fromiter((chain.dofilter(v) for v in x), dtype=float, count=len(x))
-
-
-def detect_clicks(abs_y, threshold):
-    """Exact match to TypingSpeed.process() click indices (hold-off + start-up blanking)."""
-    above = np.flatnonzero(abs_y[START_HOLDOFF:] > threshold) + START_HOLDOFF
-    clicks = []
-    next_ok = START_HOLDOFF
-    for idx in above:
-        if idx >= next_ok:
-            clicks.append(int(idx))
-            next_ok = int(idx) + HOLDOFF + 1
-    return np.asarray(clicks, dtype=int)
+# per recording: samples, fs, keys logged, key log WPM, typing window (keys +- 0.5 s), WPM window (2nd half of the phrase)
+recs = []
+for speed in RECORDINGS:
+    x, fs, keys = load(speed)
+    typed = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12
+    typing = (max(START, keys[0] - int(0.5 * fs)), min(len(x), keys[-1] + int(0.5 * fs)))
+    window = ((keys[0] + keys[-1]) // 2, keys[-1])
+    recs.append((speed, x, fs, len(keys), typed, typing, window))
 
 
-def mean_wpm_exact(clicks, start, end):
-    """Exact mean WPM of IIRfilter(lowpass(RATE_FC)) over [start, end) without re-looping."""
-    c = clicks[clicks < end]
-    if len(c) == 0:
-        return 0.0
+# --- SCORING ---
+# click samples in |band-pass|: the same threshold and hold-off rule as TypingSpeed.process
+def clicks(abs_y, threshold):
+    found = []
+    next_ok = START
+    for i in np.flatnonzero(abs_y > threshold):
+        if i >= next_ok:
+            found.append(i)
+            next_ok = i + HOLDOFF + 1
+    return np.array(found)
+
+# mean WPM over a window without running the rate low-pass: a click at sample c adds 0.5 (1 - A) A^(n - c)
+# to every later output, and summing that geometric series over the window gives 0.5 (A^(n0 - c) - A^(end - c))
+def mean_wpm(c, start, end):
+    c = c[c < end]
     n0 = np.maximum(c, start)
-    return float(0.5 * np.sum(A_RATE ** (n0 - c) - A_RATE ** (end - c)) / (end - start) * FS * 12)
+    return np.sum(0.5 * (A**(n0 - c) - A**(end - c))) / (end - start) * FS * 12
+
+# loss of one trial, lower is better: relative WPM error + relative keystroke error + 0.25 per click
+# outside the typing, averaged over the recordings; also counts those clicks and the levels that are right
+def score(abs_ys, threshold):
+    loss, false, hits = 0, 0, 0
+    for (speed, x, fs, n_keys, typed, typing, window), abs_y in zip(recs, abs_ys):
+        c = clicks(abs_y, threshold)
+        inside = (c >= typing[0]) & (c <= typing[1])
+        wpm = mean_wpm(c, *window)
+        loss += abs(wpm - typed) / typed + abs(np.sum(inside) / 2 - n_keys) / n_keys + 0.25 * np.sum(~inside)
+        false += np.sum(~inside)
+        hits += level(wpm) == level(typed)
+    return loss / len(recs), false, hits
 
 
-def replay_full(x, sos, threshold):
-    """Sample-by-sample replay using our IIRfilter classes (identical to typing_speed.py)."""
-    bp = IIRfilter(sos)
-    rate = IIRfilter(lowpass(RATE_FC))
-    holdoff = START_HOLDOFF
-    n = len(x)
-    y_out = np.empty(n)
-    clicks = np.zeros(n)
-    wpm_out = np.empty(n)
-    for i, v in enumerate(x):
-        y = bp.dofilter(v)
-        c = 0.0
-        if holdoff:
-            holdoff -= 1
-        elif abs(y) > threshold:
-            c = 0.5
-            holdoff = HOLDOFF
-        y_out[i] = y
-        clicks[i] = c
-        wpm_out[i] = rate.dofilter(c) * FS * 12
-    return y_out, clicks, wpm_out
+# --- SEARCH ---
+rng = np.random.default_rng(42)
+pairs = [INITIAL[:2]] # trial 0 is the initial setting
+while len(pairs) <= N_PAIRS:
+    low, high = rng.uniform(*LOW_RANGE), rng.uniform(*HIGH_RANGE)
+    if high - low >= MIN_BW:
+        pairs.append((low, high))
+
+trials = [] # rows: LOW, HIGH, THRESHOLD, loss, quiet false clicks, levels right
+for low, high in pairs:
+    sos = signal.butter(4, [low, high], 'bandpass', fs=FS, output='sos') # as in filter_design.py
+    abs_ys = []
+    for rec in recs:
+        chain = IIRfilter(sos) # our filter, one sample at a time; filtered once per pair, then every threshold reuses it
+        abs_ys.append(np.abs([chain.dofilter(v) for v in rec[1]]))
+    thresholds = rng.uniform(*THR_RANGE, size=N_THR)
+    if not trials:
+        thresholds[0] = INITIAL[2]
+    for threshold in thresholds:
+        loss, false, hits = score(abs_ys, threshold)
+        trials.append((low, high, threshold, loss, false, hits))
+trials = np.array(trials)
+loss = trials[:, 3]
+best = trials[np.argmin(loss)]
+
+for name, (low, high, threshold, trial_loss, false, hits) in (("initial", trials[0]), ("best", best)):
+    print(f"{name}: {low:.1f}-{high:.1f} Hz, threshold {threshold:.1f}, loss {trial_loss:.4f}, "
+          f"{false:.0f} quiet false clicks, {hits:.0f}/4 levels right")
 
 
-def load_all_recordings():
-    """Load all 4 recordings and precompute ground-truth key ranges and WPM."""
-    data = {}
-    for speed in RECORDINGS:
-        x, fs, keys = load(speed)
-        typed_wpm = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12
-        margin = int(0.5 * fs)
-        data[speed] = {
-            "x": x,
-            "fs": fs,
-            "keys": keys,
-            "n_keys": len(keys),
-            "typed_wpm": typed_wpm,
-            "true_level": level(typed_wpm),
-            "type_start": max(START_HOLDOFF, int(keys[0]) - margin),
-            "type_end": min(len(x), int(keys[-1]) + margin),
-            "wpm_start": (int(keys[0]) + int(keys[-1])) // 2,
-            "wpm_end": int(keys[-1]),
-        }
-    return data
+# --- PLOTS ---
+# loss against each parameter, with the lowest loss reached in each of 17 bins
+fig1, axes1 = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True, layout="constrained")
+labels = ["Low cut-off (Hz)", "High cut-off (Hz)", "Threshold (ADC steps)"]
+for column, (ax, label, (lo, hi)) in enumerate(zip(axes1, labels, [LOW_RANGE, HIGH_RANGE, THR_RANGE])):
+    ax.scatter(trials[:, column], loss, s=6, alpha=0.14, edgecolors="none", rasterized=True, label="Trials")
+    edges = np.linspace(lo, hi, 18)
+    centres = (edges[:-1] + edges[1:]) / 2
+    lowest = [np.min(loss[(trials[:, column] >= e0) & (trials[:, column] < e1)]) for e0, e1 in zip(edges[:-1], edges[1:])]
+    ax.plot(centres, lowest, "k-o", markersize=3.5, label="Lowest loss per bin")
+    ax.axvline(trials[0, column], color="tab:red", linestyle="--", label="Initial")
+    ax.axvline(best[column], color="tab:green", label="Optimised")
+    ax.set_xlabel(label)
+axes1[0].set_ylim(0, min(1.4 * np.percentile(loss, 75), np.max(loss)))
+axes1[0].set_ylabel("Loss (lower is better)")
+axes1[0].legend(loc="upper right", fontsize=7.5)
+fig1.suptitle(f"Parameter sensitivity ({len(trials)} random trials)")
 
+# WPM of the initial and the optimised settings, replayed through the real-time code
+fig2, axes2 = plt.subplots(2, 2, figsize=(10.5, 6.2), sharey=True, layout="constrained")
+for ax, (speed, x, fs, n_keys, typed, typing, window) in zip(axes2.flat, recs):
+    for (low, high, threshold), style, name in ((trials[0, :3], "--", "Initial"), (best[:3], "-", "Optimised")):
+        monitor = TypingSpeed(signal.butter(4, [low, high], 'bandpass', fs=FS, output='sos'), threshold)
+        wpm, keystrokes = [], 0
+        for v in x:
+            y, click = monitor.process(v)
+            keystrokes += click # a click is 0.5 keystrokes
+            wpm.append(monitor.wpm)
+        ax.plot(np.arange(len(x)) / fs, wpm, style, label=f"{name} ({low:.0f}-{high:.0f} Hz, threshold {threshold:.0f})")
+        print(f"{speed}, {name.lower()}: {keystrokes:.1f} of {n_keys} keystrokes, "
+              f"{np.mean(wpm[window[0]:window[1]]):.1f} WPM (key log {typed:.1f})")
 
-def evaluate_threshold(filtered_abs, data, threshold):
-    """Score one threshold across all 4 recordings. Lower loss is better."""
-    losses = []
-    wpm_errs = []
-    key_errs = []
-    quiet_fps = 0
-    level_hits = 0
+    ax.axhline(typed, color="tab:red", linestyle=":", label="Key log WPM")
+    ax.axvspan(window[0] / fs, window[1] / fs, color="grey", alpha=0.12, label="Evaluation window")
+    for limit, tier in LEVELS:
+        ax.axhline(limit, color="k", linestyle=":", linewidth=0.6, alpha=0.4)
+        ax.text(0.02, limit + 1, tier, va="bottom", transform=ax.get_yaxis_transform(), fontsize=7, alpha=0.65)
+    ax.set_title(f"{speed.capitalize()} (key log: {typed:.0f} WPM)")
+for ax in axes2[1]:
+    ax.set_xlabel("Time (s)")
+for ax in axes2[:, 0]:
+    ax.set_ylabel("Speed (WPM)")
+axes2[0, 0].legend(loc="upper right", fontsize=7.5)
+fig2.suptitle("WPM replay: initial vs optimised settings")
 
-    for speed in RECORDINGS:
-        d = data[speed]
-        clicks = detect_clicks(filtered_abs[speed], threshold)
-
-        in_typing = (clicks >= d["type_start"]) & (clicks <= d["type_end"])
-        det_keys = float(np.sum(in_typing)) / 2.0
-        q_fp = int(np.sum(~in_typing))
-        quiet_fps += q_fp
-
-        est_wpm = mean_wpm_exact(clicks, d["wpm_start"], d["wpm_end"])
-        wpm_err = abs(est_wpm - d["typed_wpm"]) / d["typed_wpm"]
-        key_err = abs(det_keys - d["n_keys"]) / d["n_keys"]
-        if level(est_wpm) == d["true_level"]:
-            level_hits += 1
-
-        # Penalise WPM error, keystroke count error, and any false clicks during silence
-        losses.append(wpm_err + key_err + 0.25 * q_fp)
-        wpm_errs.append(abs(est_wpm - d["typed_wpm"]))
-        key_errs.append(abs(det_keys - d["n_keys"]))
-
-    return (
-        float(np.mean(losses)),
-        float(np.mean(wpm_errs)),
-        float(np.mean(key_errs)),
-        quiet_fps,
-        level_hits,
-    )
-
-
-def sample_bandpass_pairs(rng, n_trials):
-    """Draw random valid (low, high) pairs with high - low >= MIN_BW."""
-    pairs = [(BASELINE[0], BASELINE[1])] # trial 0 is always the current baseline
-    while len(pairs) < n_trials + 1:
-        low = float(rng.uniform(*LOW_RANGE))
-        high = float(rng.uniform(*HIGH_RANGE))
-        if high - low >= MIN_BW:
-            pairs.append((low, high))
-    return pairs
-
-
-def run_monte_carlo(data):
-    """Sweep (LOW, HIGH, THRESHOLD) via Monte Carlo sampling over all 4 recordings."""
-    rng = np.random.default_rng(SEED)
-    bp_pairs = sample_bandpass_pairs(rng, N_BP_TRIALS)
-    results = []
-    t0 = time.perf_counter()
-
-    for idx, (low, high) in enumerate(bp_pairs):
-        sos = signal.butter(ORDER, [low, high], "bandpass", fs=FS, output="sos")
-        filtered_abs = {s: np.abs(filter_recording(data[s]["x"], sos)) for s in RECORDINGS}
-
-        # Quiet noise floor across all 4 recordings (after start-up transient)
-        quiet_max = max(
-            float(np.max(filtered_abs[s][START_HOLDOFF : data[s]["type_start"]]))
-            for s in RECORDINGS
-        )
-
-        # Sample thresholds: mix of global range and adaptive range around the quiet floor
-        thrs = list(rng.uniform(*THR_RANGE, size=N_THR_PER_BP))
-        if idx == 0:
-            thrs[0] = BASELINE[2]
-
-        for thr in thrs:
-            loss, mae_wpm, mae_keys, q_fp, lvl_hits = evaluate_threshold(filtered_abs, data, thr)
-            results.append((low, high, float(thr), loss, mae_wpm, mae_keys, q_fp, lvl_hits, quiet_max))
-
-        if (idx + 1) % 25 == 0 or idx == len(bp_pairs) - 1:
-            elapsed = time.perf_counter() - t0
-            print(f"Filtered {idx + 1}/{len(bp_pairs)} band-pass pairs ({len(results)} trials) in {elapsed:.1f} s")
-
-    cols = ["low", "high", "thr", "loss", "mae_wpm", "mae_keys", "q_fp", "lvl_hits", "quiet_max"]
-    dtype = [(c, float) for c in cols]
-    return np.array(results, dtype=dtype)
-
-
-def print_summary(res, data):
-    """Print baseline, top-10 Monte Carlo trials, and per-recording replay verification."""
-    order = np.argsort(res["loss"])
-    best = res[order[0]]
-    base = res[0]
-
-    print("\n=== Top 10 Monte Carlo Parameter Sets ===")
-    print(f"{'Rank':>4} {'LOW (Hz)':>9} {'HIGH (Hz)':>10} {'THR':>7} {'Loss':>8} {'WPM MAE':>8} {'Key MAE':>8} {'Quiet FP':>9} {'Levels':>7}")
-    for rank, r in enumerate(res[order[:10]], start=1):
-        print(f"{rank:4d} {r['low']:9.1f} {r['high']:10.1f} {r['thr']:7.1f} {r['loss']:8.4f} "
-              f"{r['mae_wpm']:8.2f} {r['mae_keys']:8.2f} {int(r['q_fp']):9d} {int(r['lvl_hits']):4d}/4")
-
-    print("\n=== Baseline vs. Optimal (Full Sample-by-Sample IIR Replay) ===")
-    print(f"Baseline: LOW={base['low']:.1f} Hz, HIGH={base['high']:.1f} Hz, THRESHOLD={base['thr']:.1f} -> loss={base['loss']:.4f}")
-    print(f"Optimal : LOW={best['low']:.1f} Hz, HIGH={best['high']:.1f} Hz, THRESHOLD={best['thr']:.1f} -> loss={best['loss']:.4f}\n")
-
-    sos_base = signal.butter(ORDER, [base["low"], base["high"]], "bandpass", fs=FS, output="sos")
-    sos_best = signal.butter(ORDER, [best["low"], best["high"]], "bandpass", fs=FS, output="sos")
-
-    replays = {}
-    print(f"{'Recording':<10} {'True WPM':>9} {'Base WPM':>9} {'Opt WPM':>9} {'True Keys':>10} {'Base Keys':>10} {'Opt Keys':>10} {'Opt Quiet FP':>13}")
-    for speed in RECORDINGS:
-        d = data[speed]
-        y_b, c_b, w_b = replay_full(d["x"], sos_base, base["thr"])
-        y_o, c_o, w_o = replay_full(d["x"], sos_best, best["thr"])
-        replays[speed] = (y_b, c_b, w_b, y_o, c_o, w_o)
-
-        wpm_b = float(np.mean(w_b[d["wpm_start"] : d["wpm_end"]]))
-        wpm_o = float(np.mean(w_o[d["wpm_start"] : d["wpm_end"]]))
-        idx_b = np.flatnonzero(c_b > 0)
-        idx_o = np.flatnonzero(c_o > 0)
-        keys_b = np.sum((idx_b >= d["type_start"]) & (idx_b <= d["type_end"])) / 2.0
-        keys_o = np.sum((idx_o >= d["type_start"]) & (idx_o <= d["type_end"])) / 2.0
-        qfp_o = int(np.sum((idx_o < d["type_start"]) | (idx_o > d["type_end"])))
-
-        print(f"{speed:<10} {d['typed_wpm']:9.1f} {wpm_b:9.1f} {wpm_o:9.1f} {d['n_keys']:10d} {keys_b:10.1f} {keys_o:10.1f} {qfp_o:13d}")
-
-    return base, best, replays
-
-
-def plot_results(res, base, best, data, replays):
-    """Generate 2 clean report figures: 1D parameter sensitivity and 4-speed WPM comparison."""
-    vmax = float(np.percentile(res["loss"], 75))
-
-    # --- Figure 1: 1D marginal sensitivity curves ---
-    fig1, axes1 = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True, layout="constrained")
-    specs = [
-        ("low", "Low cut-off (Hz)", LOW_RANGE),
-        ("high", "High cut-off (Hz)", HIGH_RANGE),
-        ("thr", "Threshold (ADC steps)", THR_RANGE),
-    ]
-    for ax, (key, xlabel, bounds) in zip(axes1, specs):
-        ax.scatter(res[key], res["loss"], s=6, alpha=0.14, color="steelblue",
-                   edgecolors="none", rasterized=True, label="Trials")
-        bins = np.linspace(bounds[0], bounds[1], 18)
-        centres, best_env = [], []
-        for b0, b1 in zip(bins[:-1], bins[1:]):
-            mask = (res[key] >= b0) & (res[key] < b1)
-            if np.any(mask):
-                centres.append(0.5 * (b0 + b1))
-                best_env.append(float(np.min(res["loss"][mask])))
-        ax.plot(centres, best_env, "k-o", markersize=3.5, linewidth=1.3, label="Best envelope")
-        ax.axvline(base[key], color="tab:red", linestyle="--", linewidth=1.2, label="Initial")
-        ax.axvline(best[key], color="tab:green", linestyle="-", linewidth=1.4, label="Optimised")
-        ax.set_xlabel(xlabel)
-        ax.set_ylim(0, min(vmax * 1.4, float(np.max(res["loss"]))))
-    axes1[0].set_ylabel("Combined loss (lower is better)")
-    axes1[0].legend(loc="upper right", fontsize=7.5)
-    fig1.suptitle(f"Monte Carlo parameter sensitivity ({len(res)} trials)")
-
-    # --- Figure 2: WPM replay across all 4 recordings (Initial vs Optimised) ---
-    fig2, axes2 = plt.subplots(2, 2, figsize=(10.5, 6.2), sharey=True, layout="constrained")
-    for idx, (ax, speed) in enumerate(zip(axes2.flat, RECORDINGS)):
-        d = data[speed]
-        _, _, w_b, _, _, w_o = replays[speed]
-        t = np.arange(len(d["x"])) / d["fs"]
-        ax.plot(t, w_b, "--", linewidth=1.1, alpha=0.85,
-                label=f"Initial ({base['low']:.0f}-{base['high']:.0f} Hz, thr={base['thr']:.0f})")
-        ax.plot(t, w_o, linewidth=1.4,
-                label=f"Optimised ({best['low']:.0f}-{best['high']:.0f} Hz, thr={best['thr']:.0f})")
-        ax.axhline(d["typed_wpm"], color="tab:red", linestyle=":", linewidth=1.2,
-                   label="Key log WPM")
-        ax.axvspan(d["wpm_start"] / d["fs"], d["wpm_end"] / d["fs"],
-                   color="grey", alpha=0.12, label="Evaluation window")
-        for limit, name in LEVELS:
-            ax.axhline(limit, color="k", linestyle=":", linewidth=0.6, alpha=0.4)
-            ax.text(0.02, limit + 1, name, va="bottom",
-                    transform=ax.get_yaxis_transform(), fontsize=7, alpha=0.65)
-        ax.set_title(f"{speed.capitalize()} (key log: {d['typed_wpm']:.0f} WPM)")
-        if idx >= 2:
-            ax.set_xlabel("Time (s)")
-    axes2[0, 0].set_ylabel("Speed (WPM)")
-    axes2[1, 0].set_ylabel("Speed (WPM)")
-    axes2[0, 0].legend(loc="upper right", fontsize=7.5)
-    fig2.suptitle("WPM replay: initial vs Monte Carlo optimised parameters")
-
-    save_fig(fig1, "t1_opt_sensitivity")
-    save_fig(fig2, "t1_opt_comparison")
-    plt.show()
-
-
-if __name__ == "__main__":
-    data = load_all_recordings()
-    res = run_monte_carlo(data)
-    base, best, replays = print_summary(res, data)
-    plot_results(res, base, best, data, replays)
+save_fig(fig1, "t1_opt_sensitivity")
+save_fig(fig2, "t1_opt_comparison")
+plt.show()
