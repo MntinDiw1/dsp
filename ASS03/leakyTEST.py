@@ -9,8 +9,8 @@ from typing_speed import RATE_FC, LEVELS, lowpass
 
 
 ENV_FC = 40 # Hz: leaky integrator cut-off (~4 ms time constant, smooths clicks into bumps)
-HIGH_THR = 12 # ADC steps: trigger a click when the envelope rises above this
-LOW_THR = 8 # ADC steps: re-arm only once the envelope drops below this (hysteresis)
+HIGH_THR = 15 # ADC steps: trigger a click when the envelope rises above this
+LOW_THR = 10 # ADC steps: re-arm only once the envelope drops below this (hysteresis)
 STARTUP = int(0.1 * FS) # ignore the band-pass start-up transient
 
 
