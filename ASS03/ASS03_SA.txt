@@ -58,10 +58,21 @@ Note on saveSVGPDF.py vs Report/reportCode.py:
 
 Vid ideas: 
 infomercail (definately)
+    0. 
+    "are you looking for a way to survail your employees"
+    "has the IT dept. said you cant put keytracking software on the PCs"
+    "do you work with sensitive information"
+    "you need..."
     1. directed to Evil Inc. co. Pvt. Ltd. to track productivity
     2. To detect when actual people are writing actual code instead of promting LLMs; (WE ARE AN AI FIRST ORG!!)
     3. Smth boring Like RSI
-will defo be like BCS style add maybe like 2000s or 90s style aswell
+will defo be like B.C.S. style add maybe like 2000s or 90s style aswell
+
+Video structure:
+- infomercial cold open ("Want to surveil your employees? IT banned keyloggers? Working with sensitive data? You need...").
+- Quick tour of the actual hardware
+- actual demo
+- infomercial disclaimer outro ("Side effects include overcounting Backspace, desk bumps registering as Ultra productivity, and recalibration per keyboard. Call 1-800-IIR-FILTER today.").
 
 optimise.py will not be submitted; and the plots need to simploified/cleaned for use in the report. (Done: exports t1_opt_sensitivity and t1_opt_comparison)
 

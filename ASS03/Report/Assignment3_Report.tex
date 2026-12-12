@@ -67,11 +67,11 @@
 
 \paragraph{Problem Statement.}
 Typing speed is normally measured in software by hooking keyboard events, which is not always possible or desirable when monitoring an external machine without installing a keylogger.
-In this assignment we measure typing speed physically instead: a piezoelectric disc mounted on a keyboard picks up the mechanical vibration of each keystroke, an Arduino Nano Every digitises the voltage at about \SI{1004.5}{\hertz} via \texttt{pyFirmata2}, and a real-time IIR filter chain turns the vibration signal into live words per minute (WPM) and a speed tier (\textit{slow}, \textit{normal}, \textit{fast} or \textit{ultra}).
+For this assignment we measure typing speed physically instead: a piezoelectric disc mounted on a keyboard picks up the mechanical vibration of each keystroke, an Arduino Nano Every digitises the voltage at \SI{1000}{\hertz} via \texttt{pyFirmata2}, and a real-time IIR filter chain turns the vibration signal into live words per minute (WPM) and a speed tier (\textit{slow}, \textit{normal}, \textit{fast} or \textit{ultra}).
 \todo{Add 1--2 sentences tying this to the practical framing/theme of the demo video (e.g.\ tracking real typing vs idle/prompting, or gamified typing-speed feedback).}
 
 Raw piezoelectric output cannot be thresholded directly.
-The signal sits on a hardware DC bias of about \SI{0.71}{\volt} ($\approx 460$ ADC steps), drifts slowly with touch and temperature, and picks up both \SI{50}{\hertz} UK mains hum and low-frequency mechanical ringing of the keyboard and desk around \SI{40}{\hertz}.
+The signal sits on a hardware DC bias of about \SI{0.7}{\volt}, drifts slowly with touch and temperature, and picks up both \SI{50}{\hertz} UK mains hum and low-frequency mechanical ringing of the keyboard and desk around \SI{40}{\hertz}.
 Real-time IIR filtering is needed first to isolate the short broadband keystroke clicks from these low-frequency disturbances, and then to smooth the discrete click stream into a readable typing speed.
 
 \paragraph{Hardware and Analogue Front-End.}
@@ -615,7 +615,7 @@ To capture new reference recordings with key logging, run \texttt{python3 record
 \lstinputlisting{../record.py}
 
 \subsection{saveSVGPDF.py}
-\todo{Keep if \texttt{saveSVGPDF.py} is included in the submission zip; remove otherwise.}
+\todo{REMOVE WHEN CLEARED REFS.}
 \lstinputlisting{../saveSVGPDF.py}
 
 \subsection{StandardFirmata.ino (Arduino Firmware)}
