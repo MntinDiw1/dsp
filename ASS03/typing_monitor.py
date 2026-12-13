@@ -2,15 +2,16 @@
 # based on Bernd's pyFirmata2 example realtime_1kHz_scope.py (pyqtgraph)
 
 import test_iir # unit tests run first: a failing test stops the program here
+import sys
 import time
 from collections import deque
 import numpy as np
-import matplotlib.pyplot as plt # TODO (PRE-SUBMISSION): remove matplotlib/plot_run/plt.show() so this stays pure pyqtgraph (Ubuntu Qt clash)
+import matplotlib.pyplot as plt # plots the saved run after the window closes
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
 from filter_design import FS, LOW, HIGH, ENV_FC, BASE_DIR
-from typing_speed import TypingSpeed, THRESHOLD, level, plot_run # TODO (PRE-SUBMISSION): drop plot_run import with plt.show() below
+from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
 from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
@@ -46,7 +47,7 @@ class QtPanningPlot:
             buf.append(v)
 
 
-# Counts physical keys typed while this window is active (held key repeat is ignored)
+# counts the keys typed into this window (the auto-repeat of a held key is ignored)
 class MonitorWindow(QtWidgets.QMainWindow):
     def keyPressEvent(self, event):
         global typed
@@ -69,12 +70,11 @@ l.addLayout(header)
 speedLabel = QtWidgets.QLabel()
 speedLabel.setStyleSheet("font-size: 32pt")
 header.addWidget(speedLabel)
-flash = QtWidgets.QLabel() # green circle: flashes at each detected keystroke
+flash = QtWidgets.QLabel() # green circle: lights up at each detected keystroke
 flash.setFixedSize(24, 24)
-header.addWidget(flash, alignment=QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignRight)
+header.addWidget(flash)
 FLASH_ON = "background: #00e000; border-radius: 12px"
 FLASH_OFF = "background: #404040; border-radius: 12px"
-flash.setStyleSheet(FLASH_OFF)
 
 scoreLabel = QtWidgets.QLabel("Click this window and type: keystrokes detected / typed")
 scoreLabel.setStyleSheet("font-size: 16pt")
@@ -84,11 +84,7 @@ l.addWidget(statusLabel)
 
 rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
 filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps)", (-400, 400))
-envelopePlot = QtPanningPlot(
-    l,
-    f"Leaky envelope ({ENV_FC:g} Hz, white) and static threshold ({THRESHOLD:g}, red dashed)",
-    (0, 200),
-)
+envelopePlot = QtPanningPlot(l, f"Leaky envelope ({ENV_FC:g} Hz, white) and static threshold ({THRESHOLD:g}, red dashed)", (0, 200))
 envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("r", width=1.5, style=QtCore.Qt.PenStyle.DashLine)))
 
 
@@ -106,7 +102,7 @@ overruns = 0
 slowest = 0.0
 prev_x = None # last valid sample in ADC steps (causal sample-and-hold on glitches)
 
-# Called once per sample from the Arduino
+# called once per sample from the Arduino
 def callBack(data):
     global samples, overruns, slowest, ledCountdown, detected, prev_x
     start = time.perf_counter()
@@ -143,8 +139,8 @@ def callBack(data):
 
 
 # --- STATUS ---
-# Every 0.5 s, outside the callback: typing speed level, score, sampling rate, backlog and warnings
-# fs counts arrived samples (processed + waiting in serial buffer) so slow callbacks show up as overruns/backlog
+# every 0.5 s, outside the callback: typing speed level, score, sampling rate, backlog and warnings
+# fs counts the samples that arrived (processed + waiting in the serial buffer): a slow callback shows as overruns and backlog
 def updateStatus():
     global overruns, slowest, last, lastArrived
     if not board.sp or not board.sp.is_open:
@@ -179,20 +175,20 @@ def updateStatus():
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
 
-# Every 50 ms: one flash per detected keystroke (key-down triggers it)
+# every 50 ms: the green circle lights up if a new keystroke was detected (at the first of its two clicks)
 def updateFlash():
-    global flashed, flashOn
-    if flashOn:
-        flash.setStyleSheet(FLASH_OFF)
-        flashOn = False
-    elif int(detected + 0.5) > flashed:
-        flash.setStyleSheet(FLASH_ON)
-        flashOn = True
-        flashed += 1
+    global flashed
+    keystrokes = int(detected + 0.5)
+    flash.setStyleSheet(FLASH_ON if keystrokes > flashed else FLASH_OFF)
+    flashed = keystrokes
 
 
 # --- START ---
-board = Arduino(PORT)
+try:
+    board = Arduino(PORT)
+except Exception as error: # no board found or the port is busy
+    sys.unraisablehook = lambda unraisable: None # pyfirmata2 fails again when it deletes the board that never connected
+    sys.exit(f"Arduino not found ({error}): the live monitor needs the board with cpp/StandardFirmata")
 led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
 board.samplingOn(1000 // samplingRate)
 board.analog[0].register_callback(callBack)
@@ -202,7 +198,7 @@ last, lastArrived = time.perf_counter(), 0
 statusTimer = QtCore.QTimer()
 statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
-flashed, flashOn = 0, False
+flashed = 0 # keystrokes shown by the green circle
 flashTimer = QtCore.QTimer()
 flashTimer.timeout.connect(updateFlash)
 flashTimer.start(50)
@@ -224,10 +220,10 @@ if session:
 
     out = np.array(session).reshape(-1, 5)
     np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
-               header=f"fs = {FS} Hz, columns: raw, band-pass, envelope (ADC steps), click (0.5 keystrokes), WPM")
+               header=f"fs = {FS} Hz, {detected:.1f} keystrokes detected, {typed} typed\n"
+                      "columns: raw, band-pass, envelope (ADC steps), click (0.5 keystrokes), WPM")
     print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
 
-    # TODO (PRE-SUBMISSION): remove plot_run / save_fig / plt.show() so typing_monitor.py stays pure pyqtgraph (Ubuntu Qt clash)
     plot_run(out, f"monitor{n}")
     save_fig(plt.gcf(), f"t4_monitor{n}")
     plt.show()

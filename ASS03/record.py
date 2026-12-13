@@ -1,4 +1,4 @@
-# records the raw piezo signal on A0 and the key presses to data/recordings/good_testN.tsv
+# records the piezo signal on A0 (glitch samples held) and the key presses to data/recordings/good_testN.tsv
 # click on the window, type, then close the window to save
 
 from pathlib import Path
@@ -9,7 +9,7 @@ import matplotlib.animation as animation
 from pyfirmata2 import Arduino
 
 
-DATA_DIR = Path(__file__).resolve().parent / "data" / "recordings" # raw recordings with their key log
+DATA_DIR = Path(__file__).resolve().parent / "data" / "recordings" # recordings with their key log
 SAMPLE_RATE = 1000 # requested sampling rate (Hz), the StandardFirmata maximum
 VREF = 1.5 # ADC reference (V): analogReference(INTERNAL1V5) in cpp/StandardFirmata
 PLOT_N = 2 * SAMPLE_RATE # 2 s on screen
