@@ -70,11 +70,12 @@ l.addLayout(header)
 speedLabel = QtWidgets.QLabel()
 speedLabel.setStyleSheet("font-size: 32pt")
 header.addWidget(speedLabel)
-flash = QtWidgets.QLabel() # green circle: lights up at each detected keystroke
+flash = QtWidgets.QLabel() # green circle: flashes at each detected keystroke
 flash.setFixedSize(24, 24)
-header.addWidget(flash)
+header.addWidget(flash, alignment=QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignRight)
 FLASH_ON = "background: #00e000; border-radius: 12px"
 FLASH_OFF = "background: #404040; border-radius: 12px"
+flash.setStyleSheet(FLASH_OFF)
 
 scoreLabel = QtWidgets.QLabel("Click this window and type: keystrokes detected / typed")
 scoreLabel.setStyleSheet("font-size: 16pt")
@@ -175,12 +176,16 @@ def updateStatus():
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
 
-# every 50 ms: the green circle lights up if a new keystroke was detected (at the first of its two clicks)
+# every 50 ms: one flash per detected keystroke (at the first of its two clicks), queued so none is skipped
 def updateFlash():
-    global flashed
-    keystrokes = int(detected + 0.5)
-    flash.setStyleSheet(FLASH_ON if keystrokes > flashed else FLASH_OFF)
-    flashed = keystrokes
+    global flashed, flashOn
+    if flashOn:
+        flash.setStyleSheet(FLASH_OFF)
+        flashOn = False
+    elif int(detected + 0.5) > flashed:
+        flash.setStyleSheet(FLASH_ON)
+        flashOn = True
+        flashed += 1
 
 
 # --- START ---
@@ -198,7 +203,7 @@ last, lastArrived = time.perf_counter(), 0
 statusTimer = QtCore.QTimer()
 statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
-flashed = 0 # keystrokes shown by the green circle
+flashed, flashOn = 0, False # keystrokes shown by the green circle, circle lit
 flashTimer = QtCore.QTimer()
 flashTimer.timeout.connect(updateFlash)
 flashTimer.start(50)
