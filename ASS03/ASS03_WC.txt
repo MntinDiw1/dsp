@@ -10,6 +10,8 @@
 - In the report: 
     - include a comparison of bandpass filtering results vs leaky.py (integrating) and justify final choice. (TUNED MANUALLY - OMIT OPTOMISE.PY)
     - Mention testing with power supply to fix ADC glitch
+    - Original design: counted peaks and halved to factor key press/release
+    - Justify our cutoff values
 
 
 --- Questions ---    
