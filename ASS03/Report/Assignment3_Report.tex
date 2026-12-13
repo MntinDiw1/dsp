@@ -68,15 +68,16 @@
 \paragraph{Problem Statement.}
 Software tools measure typing speed by reading keyboard events from the operating system.
 Locked-down or sensitive workstations often block keylogging software.
-We measure typing speed from hardware vibration instead.
+We measure typing speed from physical vibration instead.
 A piezoelectric disc on the underside of a keyboard detects each keystroke click.
 An Arduino Nano Every samples the sensor voltage near \SI{1}{\kilo\hertz} through \texttt{pyFirmata2}.
 A real-time IIR filter chain turns the raw voltage into live words per minute (WPM) and a gamified speed tier (\textit{slow}, \textit{normal}, \textit{fast}, or \textit{ultra}).
 
-You cannot threshold raw piezo voltage directly.
-The signal sits on a hardware DC bias of about \SI{0.68}{\volt} and drifts slowly with touch and temperature.
-It also picks up \SI{50}{\hertz} UK mains hum, odd mains harmonics, and \SI{40}{\hertz} mechanical ringing from the keyboard and desk.
+A detection on the raw piezo output is not an effective means of capturing the peaks. 
+The signal sits on a hardware DC bias of about \SI{0.7}{\volt} and drifts slowly with touch and temperature.
+It also picks up \SI{50}{\hertz} UK mains hum, its odd harmonics, and \SI{40}{\hertz} mechanical ringing from the keyboard and desk.
 Real-time IIR filters must remove low-frequency interference, smooth each click into one clean envelope bump, and average the click rate into a steady typing speed.
+By nature this system is limited to a "0 key rollover rollover". This and other limitations are discussed in task 4
 
 \paragraph{Hardware and Analogue Front-End.}
 A \SI{60}{\milli\metre} piezoelectric disc (\texttt{MK1}) sits centrally on the underside of a Dell keyboard (\texttt{DP/N~0HWRD1}) on a foam pad held with tape (Figure~\ref{fig:t1_setup}).
@@ -118,15 +119,14 @@ A twisted-pair cable connects the sensor to the breadboard front-end in Figure~\
 Early tests without the buffer and foam feet showed heavy DC loading and desk-vibration pickup.
 Adding the \texttt{MCP6271} buffer stabilised the bias point, and adding the four foam feet cut low-level desk interference.
 Switching the Nano Every ADC reference from \SI{5}{\volt} (\SI{4.88}{\milli\volt}/step) to the internal \SI{1.5}{\volt} reference (\SI{1.47}{\milli\volt}/step) gave $3.33\times$ finer amplitude resolution.
-We first tested a custom \SI{115200}{baud} sketch using \texttt{micros()} to avoid the \SI{980}{\hertz} \texttt{millis()} cap.
-We then moved to \texttt{pyFirmata2}'s \texttt{StandardFirmata} (\texttt{MINIMUM\_SAMPLING\_INTERVAL = 1\,ms} on line~43, compared with \SI{10}{\milli\second} in the stock Arduino IDE sketch) at \SI{57600}{baud}.
+We use \texttt{pyFirmata2}'s \texttt{StandardFirmata} (\texttt{MINIMUM\_SAMPLING\_INTERVAL = 1\,ms} on line~43, compared with \SI{10}{\milli\second} in the stock Arduino IDE sketch) at \SI{57600}{baud}.
 We added one line in \texttt{setup()} (\texttt{analogReference(INTERNAL1V5);}, line~782) so \texttt{pyFirmata2} works with standard framing.
 
 Earlier quiet recordings showed rare single-sample jumps to ADC code~512 (0 to 8 samples per take).
 To test if USB power noise caused these glitches, we ran \texttt{glitch\_test.py} for \SI{2}{\minute} with the keyboard untouched under three power setups: an external \SI{5}{\volt} PSU (\texttt{psu1}, rest level 480 steps), plain USB (\texttt{usb\_plain}, 459 steps), and USB with a \SI{5}{\volt} bulk capacitor (\texttt{usbW\_5V\_bulk}, 459 steps).
 All three bench runs and all four later noisy recordings had zero glitches.
 We still keep a causal sample-and-hold guard in \texttt{record.py}, \texttt{filter\_design.py}, and \texttt{typing\_monitor.py}.
-On any sample $>1.0$ or sudden $>20$-step jump to code~512, the code holds the previous valid sample (\texttt{prev\_x}) so sample timing stays uniform.
+On any sample $>1.0$ or sudden $>20$-step jump to code~512, the code holds the previous valid sample (\texttt{prev\_x}).
 
 \begin{figure}[H]
   \centering
