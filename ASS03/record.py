@@ -28,8 +28,10 @@ first_t = last_t = None # times of the first and last sample, for the measured f
 
 def on_sample(value):
     global first_t, last_t
-    if value > 1 or round(value * 1023) == 512: # glitches: corrupted high byte (~16), single samples at exactly code 512
-        return
+    if value > 1.0 or (round(value * 1023) == 512 and samples and abs(value - samples[-1]) * 1023 > 20):
+        if not samples:
+            return
+        value = samples[-1] # causal sample-and-hold keeps uniform sample timing
     last_t = time.perf_counter()
     if first_t is None:
         first_t = last_t

@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from iir_filter import IIR2filter
 from filter_design import SOS # our band-pass: 4 sections
-from saveSVGPDF import save_fig
+from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
 # --- CODING APPROACHES ---

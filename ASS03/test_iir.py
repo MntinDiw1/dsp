@@ -59,7 +59,7 @@ print("unit tests passed")
 # only when running this file
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    from saveSVGPDF import save_fig
+    from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
     fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), layout="constrained")
 
     ax_time.plot(h[:100], label="resonator")

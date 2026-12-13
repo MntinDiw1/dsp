@@ -1,3 +1,5 @@
+# DO NOT SUBMIT: report-only helper — strip all saveSVGPDF imports/calls and exclude this file before zipping!
+# (Mutates plt.rcParams, resizes interactive windows, writes Report/figs/, and ConstrainedLayoutEngine needs Matplotlib >= 3.6)
 # Saves matplotlib figures to Report/figs/ as vector PDF and SVG at a consistent report width
 
 from pathlib import Path

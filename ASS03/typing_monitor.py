@@ -1,50 +1,52 @@
-# Task 3/4 - real-time typing monitor: raw and band-passed piezo signal, typing speed level, keystroke score, callback timing
+# Task 3/4 - real-time typing monitor: raw, band-pass, leaky envelope + dynamic threshold, WPM level, callback timing
 # based on Bernd's pyFirmata2 example realtime_1kHz_scope.py (pyqtgraph)
 
 import test_iir # unit tests run first: a failing test stops the program here
 import time
 from collections import deque
 import numpy as np
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt # TODO (UBUNTU CHECK): mixing matplotlib with PyQt6 (pyqtgraph) + plt.show() after pg.exec() can clash on Linux Qt5/Tk backends
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
-from filter_design import FS, LOW, HIGH, BASE_DIR
+from filter_design import FS, LOW, HIGH, ENV_FC, BASE_DIR
 from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
-from saveSVGPDF import save_fig
+from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
 T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s), computed once
-T_SAMPLE = 1 / FS # sampling interval (s): the time budget of one callback
+T_SAMPLE = 1.0 / FS # sampling interval (s): time budget of one callback
 
 
 # --- PLOTS ---
 class QtPanningPlot:
-    def __init__(self, layout, title, yrange):
+    def __init__(self, layout, title, yrange, pens=("w",)):
         self.pw = pg.PlotWidget(title=title)
         self.pw.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus) # key presses go to the window, which counts them
         layout.addWidget(self.pw)
         self.pw.setYRange(*yrange)
         self.pw.setXRange(0, N_PLOT / FS)
-        self.plt = self.pw.plot()
-        self.data = deque(maxlen=N_PLOT) # keeps only the last N_PLOT samples: no slicing when drawing
+        self.curves = [self.pw.plot(pen=pen) for pen in pens]
+        self.buffers = [deque(maxlen=N_PLOT) for _ in pens] # O(1) append, no slicing when drawing
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update)
         self.timer.start(100) # redraw every 100 ms, outside the callback
 
     def update(self):
-        y = np.array(self.data.copy()) # snapshot (copy is atomic): the callback keeps appending while we draw
-        if len(y):
-            self.plt.setData(x=T_AXIS[:len(y)], y=y)
+        for curve, buf in zip(self.curves, self.buffers):
+            y = np.array(buf.copy()) # atomic snapshot while the callback keeps appending
+            if len(y):
+                curve.setData(x=T_AXIS[:len(y)], y=y)
 
-    def addData(self, d):
-        self.data.append(d)
+    def addData(self, *values):
+        for buf, v in zip(self.buffers, values):
+            buf.append(v)
 
 
-# counts the keys typed while this window is active (a held key repeats: counted once)
+# Counts physical keys typed while this window is active (held key repeat is ignored)
 class MonitorWindow(QtWidgets.QMainWindow):
     def keyPressEvent(self, event):
         global typed
@@ -56,7 +58,7 @@ class MonitorWindow(QtWidgets.QMainWindow):
 app = pg.mkQApp()
 mw = MonitorWindow()
 mw.setWindowTitle("Typing monitor")
-mw.resize(800, 800)
+mw.resize(850, 860)
 cw = QtWidgets.QWidget()
 mw.setCentralWidget(cw)
 l = QtWidgets.QVBoxLayout()
@@ -81,41 +83,52 @@ statusLabel = QtWidgets.QLabel("Waiting for samples...")
 l.addWidget(statusLabel)
 
 rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
-filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps), dotted: detection threshold", (-400, 400))
-for limit in (THRESHOLD, -THRESHOLD):
-    filteredPlot.pw.addItem(pg.InfiniteLine(limit, angle=0, pen=pg.mkPen("r", style=QtCore.Qt.PenStyle.DotLine)))
+filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps)", (-400, 400))
+envelopePlot = QtPanningPlot(
+    l,
+    f"Leaky envelope ({ENV_FC:g} Hz, white) and dynamic threshold (red), dotted: floor ({THRESHOLD:g})",
+    (0, 200),
+    pens=("w", pg.mkPen("r", width=1.5)),
+)
+envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("y", style=QtCore.Qt.PenStyle.DotLine)))
 
 
 # --- CALLBACK ---
-monitor = TypingSpeed() # our band-pass, click detector and rate low-pass
-LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click: covers both clicks of a key (~100 ms apart)
-ledCountdown = 0 # samples until the LED turns off
-session = [] # every sample of the run: raw, band-pass, click, WPM (saved and plotted when the window closes)
-detected = 0.0 # keystrokes detected since the start (0.5 per click)
-typed = 0 # keys typed into the window since the start
+monitor = TypingSpeed() # band-pass, leaky envelope, dynamic threshold, and rate low-pass
+LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click (~150 ms)
+ledCountdown = 0
+session = [] # raw, band-pass, envelope, threshold, click, WPM (saved on window close)
+detected = 0.0 # keystrokes detected since start (0.5 per click)
+typed = 0 # keys typed into the window since start
 
-# Task 3: the callback counts its samples and times itself; the status timer reads the counts
-samples = 0 # samples that reached the callback since the start
-overruns = 0 # callbacks slower than the sampling interval since the last status update
-slowest = 0.0 # slowest callback since the last status update (s)
+# Task 3: callback counts and times itself; status timer checks the counts outside the callback
+samples = 0
+overruns = 0
+slowest = 0.0
+prev_x = None # last valid sample in ADC steps (causal sample-and-hold on glitches)
 
-# called for every new sample from the Arduino
+# Called once per sample from the Arduino
 def callBack(data):
-    global samples, overruns, slowest, ledCountdown, detected
+    global samples, overruns, slowest, ledCountdown, detected, prev_x
     start = time.perf_counter()
     samples += 1
-    if data > 1 or round(data * 1023) == 512: # glitches (see record.py): drop the sample
-        return
+    x = data * 1023.0 # ADC steps
+    if data > 1.0 or (round(x) == 512 and prev_x is not None and abs(x - prev_x) > 20): # serial glitches: hold last valid sample
+        if prev_x is None:
+            return
+        x = prev_x
+    else:
+        prev_x = x
 
-    x = data * 1023 # ADC steps
-    y, click = monitor.process(x)
-    session.append((x, y, click, monitor.wpm))
+    y, env, thr, click = monitor.process(x)
+    session.append((x, y, env, thr, click, monitor.wpm))
     rawPlot.addData(x)
     filteredPlot.addData(y)
+    envelopePlot.addData(env, thr)
 
     if click:
         detected += click
-        if not ledCountdown: # only send a serial write when turning the LED on
+        if not ledCountdown: # only write over serial on state changes
             led.write(1)
         ledCountdown = LED_TIME
     elif ledCountdown:
@@ -131,25 +144,32 @@ def callBack(data):
 
 
 # --- STATUS ---
-# every 0.5 s, outside the callback: typing speed level, sampling rate, backlog and warnings
-# fs counts every sample that arrived at the PC (reached the callback or still waits in the serial buffer),
-# so a slow callback shows up as overruns and backlog, not as a wrong sampling rate
+# Every 0.5 s, outside the callback: typing speed level, score, sampling rate, backlog and warnings
+# fs counts arrived samples (processed + waiting in serial buffer) so slow callbacks show up as overruns/backlog
 def updateStatus():
     global overruns, slowest, last, lastArrived
+    if not board.sp or not board.sp.is_open:
+        return
+    try:
+        queued = board.sp.in_waiting // 3 # 3 bytes per Firmata analog sample
+    except OSError:
+        statusLabel.setText("WARNING: serial connection lost.")
+        statusLabel.setStyleSheet("color: red")
+        statusTimer.stop()
+        return
     now = time.perf_counter()
-    queued = board.sp.in_waiting // 3 # samples waiting in the serial buffer (3 bytes each)
     arrived = samples + queued
     fs = (arrived - lastArrived) / (now - last)
-    speedLabel.setText(f"{level(monitor.wpm)} (~{monitor.wpm:.0f} WPM)") # the level is the output, the WPM is approximate
+    speedLabel.setText(f"{level(monitor.wpm)} (~{monitor.wpm:.0f} WPM)")
     if typed:
         scoreLabel.setText(f"Keystrokes: {detected:.1f} detected / {typed} typed ({100 * detected / typed:.0f}%)")
 
     warning = ""
     if overruns:
         warning += f" WARNING: {overruns} callbacks slower than the sampling interval."
-    if abs(fs - FS) > 0.05 * FS: # USB delivers samples in packets, so fs over 0.5 s jitters a little
+    if abs(fs - FS) > 0.05 * FS: # allow small USB packet jitter over 0.5 s
         warning += f" WARNING: sampling rate is more than 5% off the {FS} Hz the filters were designed for."
-    if queued > 0.1 * FS: # more than 0.1 s of samples waiting: the whole pipeline is not keeping up
+    if queued > 0.1 * FS: # >0.1 s waiting in serial buffer
         warning += f" WARNING: processing is falling behind ({queued} samples waiting)."
 
     statusLabel.setText(f"fs {fs:.1f} Hz, slowest callback {slowest * 1e6:.0f} us of {T_SAMPLE * 1e6:.0f} us, "
@@ -160,13 +180,13 @@ def updateStatus():
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
 
-# every 50 ms: one flash per detected keystroke, one tick on and at least one off (the LED stays on at fast typing)
+# Every 50 ms: one flash per detected keystroke (key-down triggers it)
 def updateFlash():
     global flashed, flashOn
     if flashOn:
         flash.setStyleSheet(FLASH_OFF)
         flashOn = False
-    elif int(detected + 0.5) > flashed: # the first click of each key (key down) counts it
+    elif int(detected + 0.5) > flashed:
         flash.setStyleSheet(FLASH_ON)
         flashOn = True
         flashed += 1
@@ -178,34 +198,38 @@ led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
 board.samplingOn(1000 // samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
-last, lastArrived = time.perf_counter(), 0 # start of the first status period
+last, lastArrived = time.perf_counter(), 0
 
 statusTimer = QtCore.QTimer()
 statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
-flashed, flashOn = 0, False # keystrokes already flashed, circle state
+flashed, flashOn = 0, False
 flashTimer = QtCore.QTimer()
 flashTimer.timeout.connect(updateFlash)
 flashTimer.start(50)
 
 mw.show()
 pg.exec()
-board.exit() # closes the serial port
+for timer in (statusTimer, flashTimer, rawPlot.timer, filteredPlot.timer, envelopePlot.timer):
+    timer.stop() # stop Qt timers before closing serial and entering plt.show()
+board.exit() # close the serial port
 
 
 # --- SAVE AND PLOT THE RUN ---
-# save and plot the whole run, after the window has closed (nothing of this runs in the callback)
-runs = BASE_DIR / "data" / "monitor" # live runs, apart from the reference recordings
-runs.mkdir(parents=True, exist_ok=True)
-n = 1
-while (runs / f"monitor{n}.tsv").exists():
-    n += 1
+if session:
+    runs = BASE_DIR / "data" / "monitor"
+    runs.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while (runs / f"monitor{n}.tsv").exists():
+        n += 1
 
-out = np.array(session).reshape(-1, 4)
-np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
-           header=f"fs = {FS} Hz, columns: raw, band-pass (ADC steps), click (0.5 keystrokes), WPM")
-print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
+    out = np.array(session).reshape(-1, 6)
+    np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
+               header=f"fs = {FS} Hz, columns: raw, band-pass, envelope, threshold (ADC steps), click (0.5 keystrokes), WPM")
+    print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
 
-plot_run(out, f"monitor{n}")
-save_fig(plt.gcf(), f"t4_monitor{n}")
-plt.show()
+    # TODO (UBUNTU CHECK): calling plt.show() after pg.exec() can clash with PyQt5/TkAgg backends on Ubuntu
+    plot_run(out, f"monitor{n}")
+    save_fig(plt.gcf(), f"t4_monitor{n}") # TODO (PRE-SUBMISSION): remove save_fig call
+    plt.show()
+

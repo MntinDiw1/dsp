@@ -25,11 +25,15 @@ def export(script):
     plt.close("all")
 
 
-for script in ("filter_design.py", "test_iir.py", "benchmark.py", "typing_speed.py", "optimise.py"):
+for script in ("filter_design.py", "test_iir.py", "benchmark.py", "typing_speed.py"):
     export(script)
 
 from typing_speed import plot_run
 for path in sorted((CODE_DIR / "data" / "monitor").glob("monitor*.tsv")):
-    plot_run(np.loadtxt(path).reshape(-1, 4), path.stem)
-    save_fig(plt.gcf(), f"t4_{path.stem}")
-    plt.close("all")
+    out = np.atleast_2d(np.loadtxt(path))
+    if out.shape[1] == 6:
+        plot_run(out, path.stem)
+        save_fig(plt.gcf(), f"t4_{path.stem}")
+        plt.close("all")
+    else:
+        print(f"Skipping {path.name} ({out.shape[1]} columns; expected 6)")

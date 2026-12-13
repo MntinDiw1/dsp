@@ -82,3 +82,54 @@ only keep standardfirmata ino in appendix C (Done: Appendix C.9)
 
 Talk about optomise in report (Done: added Iterative Cut-off Tuning subsection in Task 1 with both cleaned figures)
 
+
+12/12/2026: TDL
+    branch and integrate leaky integrator into filtering
+    write report bassed on that
+
+Report notes/updates:
+    Setup: medium density foam feet added to the keyboard to slightly isolate from the lighter vibratios 
+
+
+    crit analysis: ideally decouple the use a lms canceller keydeck-table or measure phase delay unsing two sensors
+    crit analysis: 0-key rollover two keys pressed simultaneously will never register seperately
+
+
+13/12/2026 TDL - Code Economy, Edge Cases & Pre-Submission Audit
+    Status      File / Task:
+TYPING_MONITOR.PY
+    Incomp      Trim UI bloat & globals: drop green flash circle (flash, FLASH_ON/OFF, flashTimer, updateFlash, flashed, flashOn) since pin-13 LED + live plots already show clicks; store typed on mw.typed instead of global typed
+    Incomp      Fix startup false fs warning: skip fs warning on first updateStatus tick until lastArrived > 0 (first packet arrives after handshake)
+    Incomp      Fix small thread race in updateStatus: snapshot and reset overruns/slowest at the top of updateStatus before formatting text; catch (OSError, AttributeError) on board.sp.in_waiting
+    Incomp      Ubuntu check: mixing PyQt6 (pyqtgraph) with matplotlib.pyplot.show() after pg.exec() can clash on Linux Qt5/Tk backends (simplest fix: keep typing_monitor.py pure pyqtgraph + save .tsv, plot saved runs offline)
+TYPING_SPEED.PY
+    Incomp      Line 53 threshold decay: add 1-line comment (and report note) explaining it is a nonlinear peak-hold + exponential-release threshold (not an LTI filter, so not inside IIRfilter)
+    Incomp      level(wpm): add fallback return "slow" in case wpm < 0
+    Incomp      Add import test_iir so unit tests also run automatically when testing offline without an Arduino
+    Incomp      Plot readability (t4_detection): ylim(0, 150) squashes the 0-40 envelope + dynamic threshold; consider a zoomed 1-2 s view in the report so threshold riding/decaying is clearly visible
+BENCHMARK.PY
+    Incomp      Move y.append(v) out of the timed loop in run() (avoids diluting timings) and stop calling run() a redundant 6th time for error
+    Incomp      Re-run benchmark after 150-400 Hz band-pass change and update Table 2 + IIR2filterInt max diff in report
+FILTER_DESIGN.PY
+    Incomp      Move import matplotlib.pyplot as plt inside if __name__ == "__main__" so importing FS/SOS does not pull in matplotlib
+    Incomp      Minor: spectrum_dbfs() multiplies all rfft bins by 2 (overstates DC bin 0 & Nyquist by +6 dB; scaling only bins 1:-1 is exact)
+RECORD.PY
+    Incomp      Guard if len(samples) >= 2: before fs = (len(samples) - 1) / (last_t - first_t) so closing early does not crash with TypeError/ZeroDivisionError
+CROSS-PLATFORM / PRE-SUBMISSION
+    Incomp      Replace layout="constrained" with constrained_layout=True in test_iir.py, benchmark.py, filter_design.py, typing_speed.py (Ubuntu 22.04 Matplotlib 3.5 compatibility)
+    Incomp      Strip all saveSVGPDF imports/calls from submitted scripts and keep figure export strictly in Report/reportCode.py
+    Incomp      Exclude from submission zip: optimise.py, saveSVGPDF.py, bernd_resonator.py, cpp/piezo_basic/, __pycache__/, ASS03_*.txt, ASS03_guide.pdf, Report/, Cirucit/, and stale data/monitor/ files (keep at most 1 clean 6-column live run)
+REPORT (Assignment3_Report.tex)
+    Incomp      Drop optimise.py grid-sweep subsection (L381-L404, t1_opt_sensitivity.pdf, t1_opt_comparison.pdf) and replace Iterative Cut-Off Tuning with 3-4 direct sentences justifying 150-400 Hz, 12 Hz, and 0.15 Hz from spectra/replay traces
+    Incomp      Sync entire report to 150-400 Hz / 12 Hz / 0.15 Hz after regenerating figures and 1 fresh live monitor run: text, Fig 3 dataflow (L271-L274), attenuation dB (L343), Table 1 SOS (L415-L421), Table 2 fixed-point Max diff (L494), Table 3 replay (L574-L577), and Fig 12 live trace (replace monitor6)
+    Incomp      Task 3 (L524-L545): add measured live slowest callback time from typing_monitor.py (not just offline 2.20 us/sample) plus a live warning verification (e.g. temporary time.sleep(0.002) confirming red overrun/backlog warning fires)
+    Incomp      Glitch wording (L118, L247, L630): update "drops those samples" to causal sample-and-hold (holds previous valid sample on >1 or sudden >20-step jumps to code 512)
+    Incomp      Dynamic threshold note (L365): add 1 sentence explaining the peak-tracking threshold is nonlinear (resets to env on every peak), while all 3 linear filters run through IIRfilter
+    Incomp      StandardFirmata wording (L117, L705): call it pyFirmata2's StandardFirmata (MINIMUM_SAMPLING_INTERVAL = 1 ms on L43, vs stock Arduino IDE's 10 ms) + our 1 added line analogReference(INTERNAL1V5);
+    Incomp      Fig 6 (leaky_robustness.pdf, L376): verify or state which filter settings produced it (came from deleted leaky_detector/leaky_cost.py; check numbers still hold for 150-400 Hz)
+    Incomp      YouTube URL(s) (L427, L603): insert final video link(s) and add to Moodle wiki
+    Incomp      Appendices (L643, L648, L666, L701-L702): fill in exact GenAI tool names, versions & publishers in Appendix A; remove saveSVGPDF.py from Appendix A, B & C once stripped
+
+
+
+
