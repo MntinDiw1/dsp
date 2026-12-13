@@ -1,4 +1,4 @@
-# Task 3/4 - real-time typing monitor: raw, band-pass, leaky envelope + dynamic threshold, WPM level, callback timing
+# Task 3/4 - real-time typing monitor: raw, band-pass, leaky envelope + static threshold, WPM level, callback timing
 # based on Bernd's pyFirmata2 example realtime_1kHz_scope.py (pyqtgraph)
 
 import test_iir # unit tests run first: a failing test stops the program here
@@ -86,18 +86,17 @@ rawPlot = QtPanningPlot(l, "Raw (ADC steps)", (0, 1023))
 filteredPlot = QtPanningPlot(l, f"Band-pass {LOW}-{HIGH} Hz (ADC steps)", (-400, 400))
 envelopePlot = QtPanningPlot(
     l,
-    f"Leaky envelope ({ENV_FC:g} Hz, white) and dynamic threshold (red), dotted: floor ({THRESHOLD:g})",
+    f"Leaky envelope ({ENV_FC:g} Hz, white) and static threshold ({THRESHOLD:g}, red dashed)",
     (0, 200),
-    pens=("w", pg.mkPen("r", width=1.5)),
 )
-envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("y", style=QtCore.Qt.PenStyle.DotLine)))
+envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("r", width=1.5, style=QtCore.Qt.PenStyle.DashLine)))
 
 
 # --- CALLBACK ---
-monitor = TypingSpeed() # band-pass, leaky envelope, dynamic threshold, and rate low-pass
+monitor = TypingSpeed() # band-pass, leaky envelope, static threshold, and rate low-pass
 LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click (~150 ms)
 ledCountdown = 0
-session = [] # raw, band-pass, envelope, threshold, click, WPM (saved on window close)
+session = [] # raw, band-pass, envelope, click, WPM (saved on window close)
 detected = 0.0 # keystrokes detected since start (0.5 per click)
 typed = 0 # keys typed into the window since start
 
@@ -120,11 +119,11 @@ def callBack(data):
     else:
         prev_x = x
 
-    y, env, thr, click = monitor.process(x)
-    session.append((x, y, env, thr, click, monitor.wpm))
+    y, env, click = monitor.process(x)
+    session.append((x, y, env, click, monitor.wpm))
     rawPlot.addData(x)
     filteredPlot.addData(y)
-    envelopePlot.addData(env, thr)
+    envelopePlot.addData(env)
 
     if click:
         detected += click
@@ -223,9 +222,9 @@ if session:
     while (runs / f"monitor{n}.tsv").exists():
         n += 1
 
-    out = np.array(session).reshape(-1, 6)
+    out = np.array(session).reshape(-1, 5)
     np.savetxt(runs / f"monitor{n}.tsv", out, fmt="%.4f",
-               header=f"fs = {FS} Hz, columns: raw, band-pass, envelope, threshold (ADC steps), click (0.5 keystrokes), WPM")
+               header=f"fs = {FS} Hz, columns: raw, band-pass, envelope (ADC steps), click (0.5 keystrokes), WPM")
     print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
 
     # TODO (UBUNTU CHECK): calling plt.show() after pg.exec() can clash with PyQt5/TkAgg backends on Ubuntu

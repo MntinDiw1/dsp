@@ -31,9 +31,9 @@ for script in ("filter_design.py", "test_iir.py", "benchmark.py", "typing_speed.
 from typing_speed import plot_run
 for path in sorted((CODE_DIR / "data" / "monitor").glob("monitor*.tsv")):
     out = np.atleast_2d(np.loadtxt(path))
-    if out.shape[1] == 6:
+    if out.shape[1] == 5:
         plot_run(out, path.stem)
         save_fig(plt.gcf(), f"t4_{path.stem}")
         plt.close("all")
     else:
-        print(f"Skipping {path.name} ({out.shape[1]} columns; expected 6)")
+        print(f"Skipping {path.name} ({out.shape[1]} columns; expected 5)")

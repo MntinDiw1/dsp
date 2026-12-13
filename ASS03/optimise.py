@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from scipy import signal
 from iir_filter import IIRfilter
 from filter_design import FS, LOW, HIGH, ENV_FC, RATE_FC, lowpass
-from typing_speed import TypingSpeed, THRESHOLD, DECAY, DROP, STARTUP, WPM_SCALE, LEVELS, level
+from typing_speed import TypingSpeed, THRESHOLD, STARTUP, WPM_SCALE, LEVELS, level
 
 
 # --- SWEEP RANGES ---
@@ -50,23 +50,17 @@ def filter_signal(sos, x):
     chain = IIRfilter(sos)
     return [chain.dofilter(v) for v in x]
 
-# Dynamic-threshold click detector matching TypingSpeed.process (returns 0.5 per click)
-def detect_clicks(env):
+# Static rising-edge threshold click detector matching TypingSpeed.process (returns 0.5 per click)
+def detect_clicks(env, threshold=THRESHOLD):
     clicks = [0.0] * len(env)
-    thr, tracking = THRESHOLD, False
+    above = False
     for i in range(STARTUP, len(env)):
-        e = env[i]
-        if tracking:
-            if e > thr:
-                thr = e
-            elif e < DROP * thr:
-                tracking = False
-        else:
-            thr = THRESHOLD + (thr - THRESHOLD) * DECAY
-            if e > thr:
+        if env[i] > threshold:
+            if not above:
                 clicks[i] = 0.5
-                thr = e
-                tracking = True
+                above = True
+        else:
+            above = False
     return clicks
 
 # Detection loss: relative keystroke count error + 0.25 per quiet false click, averaged over recordings
@@ -204,9 +198,9 @@ if __name__ == "__main__":
         for params, style, tag in (((LOW, HIGH, ENV_FC, RATE_FC), "--", "Current"),
                                    ((best_low, best_high, best_env, best_rate), "-", "Optimised")):
             out = replay(rec, *params)
-            ax.plot(t, out[:, 4], style, label=tag)
-            print(f"{rec['name']:18s} {tag:9s}: {np.sum(out[:, 3]):4.1f}/{rec['n_keys']} keys, "
-                  f"mean {np.mean(out[w0:w1, 4]):5.1f} WPM (key log {rec['typed']:.1f})")
+            ax.plot(t, out[:, 3], style, label=tag)
+            print(f"{rec['name']:18s} {tag:9s}: {np.sum(out[:, 2]):4.1f}/{rec['n_keys']} keys, "
+                  f"mean {np.mean(out[w0:w1, 3]):5.1f} WPM (key log {rec['typed']:.1f})")
         ax.axhline(rec["typed"], color="tab:red", linestyle=":", label="Key log WPM")
         ax.axvspan(w0 / rec["fs"], w1 / rec["fs"], color="grey", alpha=0.12, label="Eval window")
         for limit, tier in LEVELS:

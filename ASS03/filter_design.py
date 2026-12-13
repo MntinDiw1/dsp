@@ -57,6 +57,12 @@ def spectrum_dbfs(windows):
     amp = [np.abs(np.fft.rfft(w * window)) * 2 / np.sum(window) for w in windows]
     return 10 * np.log10(np.mean(np.square(amp), axis=0) / (1023 / 2) ** 2)
 
+# Envelope click peak heights after start-up transient (offline calibration only, never in the real-time callback)
+def click_peaks(env, fs=FS):
+    e = np.asarray(env)[int(0.15 * fs):]
+    peaks, _ = signal.find_peaks(e, prominence=3.0, distance=int(0.03 * fs))
+    return e[peaks]
+
 
 # --- PLOTS ---
 if __name__ == "__main__":
@@ -64,6 +70,7 @@ if __name__ == "__main__":
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
 
+    all_peaks = []
     for ax, speed in zip(axes, RECORDINGS):
         x, fs, keys = load(speed)
 
@@ -76,6 +83,10 @@ if __name__ == "__main__":
             yv = bp.dofilter(v)
             y.append(yv)
             env.append(env_filter.dofilter(abs(yv)))
+
+        peaks = click_peaks(env, fs)
+        all_peaks.extend(peaks)
+        print(f"{speed}: {len(peaks)} envelope peaks, mean peak {np.mean(peaks):.2f} ADC steps")
 
         x0 = x - np.mean(x) # remove DC only for plotting the raw trace and offline FFT spectra
         t = np.arange(len(x)) / fs
@@ -112,6 +123,9 @@ if __name__ == "__main__":
         gain.grid(False)
     ax_quiet.set_xlabel("Frequency (Hz)")
 
+    mean_peak = float(np.mean(all_peaks))
+    print(f"Average envelope click peak ({len(all_peaks)} peaks): {mean_peak:.2f} ADC steps -> "
+          f"50% static threshold: {0.5 * mean_peak:.1f} ADC steps")
     print("Band-pass SOS [b0, b1, b2, a0, a1, a2]:\n", SOS)
     print(f"Envelope LPF ({ENV_FC:g} Hz) SOS:", ENV_SOS)
     print(f"Rate LPF ({RATE_FC:g} Hz) SOS:", RATE_SOS)
