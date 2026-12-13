@@ -8,10 +8,9 @@ from filter_design import FS, LOW, HIGH, SOS, ENV_FC, ENV_SOS, RATE_SOS, RECORDI
 
 
 # --- DETECTOR PARAMETERS ---
-THRESHOLD = 11.4         # ADC steps: 50% of 22.71 mean envelope click peak across good_test recordings
-STARTUP = int(0.15 * FS) # samples: ignore filter start-up transient
-
-WPM_SCALE = float(FS * 12)                     # keystrokes/sample -> WPM (60 s / 5 keys per word)
+THRESHOLD = 11.4 # ADC steps: half the mean envelope click peak of the good_test recordings (22.71, filter_design.py)
+STARTUP = int(0.15 * FS) # samples: ignore the start-up transient of the filters
+WPM_SCALE = FS * 12 # keystrokes per sample -> WPM: x 60 s / 5 keystrokes per word
 LEVELS = [(80, "ultra"), (60, "fast"), (40, "normal"), (0, "slow")] # (lowest WPM, level)
 
 
@@ -44,7 +43,7 @@ class TypingSpeed:
             self.startup -= 1
         elif env > self.threshold:
             if not self.above:
-                click = 0.5 # each key clicks twice (down and up)
+                click = 0.5 # our recordings give about two clicks per key (most likely down and up)
                 self.above = True
         else:
             self.above = False
@@ -54,8 +53,9 @@ class TypingSpeed:
 
 
 # --- PLOTS ---
-# Plot a live run saved by typing_monitor.py (columns: raw, band-pass, envelope, click, WPM)
-def plot_run(out, name):
+# plot a run (columns: raw, band-pass, envelope, click, WPM): live runs from typing_monitor.py, the replay in main.py
+# typed: WPM from the key log (optional), drawn over the detected WPM
+def plot_run(out, name, typed=None):
     import matplotlib.pyplot as plt
     t = np.arange(len(out)) / FS
     clicks = t[out[:, 3] > 0]
@@ -65,7 +65,7 @@ def plot_run(out, name):
     ax_raw.set_title(f"{name}: raw")
     ax_raw.set_ylabel("ADC steps")
 
-    marker_y = max(120, 1.05 * np.max(out[:, 2])) # click markers just above the largest envelope peak
+    marker_y = 1.05 * np.max(out[:, 2]) # click markers just above the largest envelope peak
     ax_env.plot(t, np.abs(out[:, 1]), linewidth=0.4, alpha=0.3, label="|band-pass|")
     ax_env.plot(t, out[:, 2], linewidth=0.9, label=f"envelope ({ENV_FC:g} Hz)")
     ax_env.axhline(THRESHOLD, color="tab:red", linewidth=0.9, linestyle="--", label=f"static threshold ({THRESHOLD:g})")
@@ -75,10 +75,13 @@ def plot_run(out, name):
     ax_env.set_ylabel("ADC steps")
     ax_env.legend(loc="upper right")
 
-    ax_wpm.plot(t, out[:, 4])
-    for limit, name_tier in LEVELS:
+    ax_wpm.plot(t, out[:, 4], label="detected")
+    if typed is not None:
+        ax_wpm.plot(t, typed, "--", label="typed (key log, same rate low-pass)")
+        ax_wpm.legend(loc="upper left")
+    for limit, tier in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
-        ax_wpm.text(0.99, limit + 1, name_tier, ha="right", va="bottom",
+        ax_wpm.text(0.99, limit + 1, tier, ha="right", va="bottom",
                     transform=ax_wpm.get_yaxis_transform(), fontsize=8, alpha=0.8)
     ax_wpm.set_title("Typing speed")
     ax_wpm.set_xlabel("Time (s)")
@@ -93,7 +96,7 @@ if __name__ == "__main__":
     fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")
 
     for ax, speed in zip(axes, RECORDINGS):
-        x, fs, keys = load(speed)
+        x, fs, keys = load(f"good_test_{speed}")
         monitor = TypingSpeed() # fresh state, as at program start
         out = np.array([(*monitor.process(v), monitor.wpm) for v in x.tolist()]) # bp, env, click, WPM
         t = np.arange(len(x)) / fs
@@ -103,10 +106,10 @@ if __name__ == "__main__":
         ax.plot(t, np.abs(out[:, 0]), linewidth=0.4, alpha=0.25, label="|band-pass|")
         ax.plot(t, out[:, 1], linewidth=0.9, label=f"envelope ({ENV_FC:g} Hz)")
         ax.axhline(THRESHOLD, color="tab:red", linewidth=0.8, linestyle="--", label=f"static threshold ({THRESHOLD:g})")
-        ax.plot(clicks, np.full(len(clicks), 130), "kv", markersize=3.5, label="detected click")
+        ax.plot(clicks, np.full(len(clicks), 90), "kv", markersize=3.5, label="detected click")
         for k in keys:
             ax.axvline(k / fs, color="r", alpha=0.2) # logged key presses
-        ax.set_ylim(0, 150)
+        ax.set_ylim(0, 100)
         ax.set_title(f"{speed.capitalize()}: {len(keys)} keys logged, {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
 
         ax_wpm.plot(t, out[:, 3], label=f"{speed} (key log: {typed:.0f} WPM)")
@@ -118,9 +121,9 @@ if __name__ == "__main__":
     axes[-1].set_xlabel("Time (s)")
     fig.supylabel("Amplitude (ADC steps)")
 
-    for limit, name_tier in LEVELS:
+    for limit, tier in LEVELS:
         ax_wpm.axhline(limit, color="k", linestyle=":")
-        ax_wpm.text(0.01, limit + 1, name_tier, va="bottom",
+        ax_wpm.text(0.01, limit + 1, tier, va="bottom",
                     transform=ax_wpm.get_yaxis_transform(), fontsize=8, alpha=0.8)
     ax_wpm.set_title("Typing speed from detected clicks (rate low-pass)")
     ax_wpm.set_xlabel("Time (s)")

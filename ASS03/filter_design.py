@@ -1,5 +1,5 @@
 # Task 1 - filter design: band-pass, leaky integrator (envelope), and rate low-pass
-# typing_speed.py, typing_monitor.py and benchmark.py import the SOS designs from here
+# main.py, typing_speed.py, typing_monitor.py and benchmark.py import the filters; the plots only run when this file is run
 
 from pathlib import Path
 import numpy as np
@@ -15,15 +15,15 @@ def lowpass(fc):
     a = float(np.exp(-2 * np.pi * fc / FS))
     return [[1.0 - a, 0.0, 0.0, 1.0, -a, 0.0]] # b2 = a2 = 0
 
-# Band-pass: removes DC, drift, 40 Hz desk ringing, 50 Hz mains and 150 Hz harmonic, keeps keystroke clicks
+# band-pass: removes DC, drift, 40 Hz desk ringing (-54 dB) and 50 Hz mains (-46 dB), keeps the keystroke clicks
 LOW, HIGH = 150, 400 # Hz
 SOS = signal.butter(4, [LOW, HIGH], "bandpass", fs=FS, output="sos") # 8th order = 4 sections
 
-# Leaky integrator (envelope follower): smooths |band-pass| clicks into single positive bumps
+# leaky integrator (envelope): smooths |band-pass| into a positive bump per click
 ENV_FC = 12.0 # Hz (time constant ~13.3 ms)
 ENV_SOS = lowpass(ENV_FC)
 
-# Rate low-pass: smooths discrete clicks into continuous typing speed (WPM)
+# rate low-pass: smooths the clicks into a typing speed (WPM)
 RATE_FC = 0.15 # Hz (time constant ~1.06 s)
 RATE_SOS = lowpass(RATE_FC)
 
@@ -33,24 +33,24 @@ BASE_DIR = Path(__file__).resolve().parent
 RECORDINGS = ["slow", "medium", "fast", "ultra"] # data/recordings/good_test_<speed>.tsv
 L = 256 # samples per window (~0.25 s)
 
-# Load a recording: samples in ADC steps, measured fs, and sample indices of logged key presses
-def load(speed):
-    path = BASE_DIR / "data" / "recordings" / f"good_test_{speed}.tsv"
+# load data/recordings/<name>.tsv (made by record.py): samples in ADC steps, measured fs, sample index of each logged key
+def load(name):
+    path = BASE_DIR / "data" / "recordings" / f"{name}.tsv"
     with open(path) as f:
         header = [line[2:] for line in f if line.startswith("#")]
     fs = float(header[0].split()[2]) # measured fs saved by record.py
     keys = np.array([int(line.split("\t")[0]) for line in header[2:]])
 
     x = np.loadtxt(path) * 1023.0
-    # Causal sample-and-hold for serial glitches (> full scale, or sudden jump to code 512)
+    # serial glitches (above full scale, or a sudden jump to code 512): hold the previous sample
     bad = (x > 1023.0) | ((np.round(x) == 512) & (np.abs(np.diff(x, prepend=x[0])) > 20))
     for i in np.flatnonzero(bad):
         if i > 0:
             x[i] = x[i - 1]
     return x, fs, keys
 
-# Power spectrum averaged over windows in dBFS (0 dB = full-scale sine of amplitude 1023/2)
-# Offline analysis only, never in the real-time callback
+# power spectrum averaged over windows in dBFS (0 dB = full-scale sine, amplitude 1023/2)
+# offline analysis only, never in the real-time callback
 def spectrum_dbfs(windows):
     window = np.hanning(L)
     scale = np.full(L // 2 + 1, 2.0 / np.sum(window)) # one-sided amplitude: double interior bins, not DC or Nyquist
@@ -58,7 +58,7 @@ def spectrum_dbfs(windows):
     amp = [np.abs(np.fft.rfft(w * window)) * scale for w in windows]
     return 10 * np.log10(np.mean(np.square(amp), axis=0) / (1023 / 2) ** 2)
 
-# Envelope click peak heights after start-up transient (offline calibration only, never in the real-time callback)
+# envelope click peak heights after the start-up transient (offline calibration of the threshold, never in the callback)
 def click_peaks(env, fs=FS):
     e = np.asarray(env)[int(0.15 * fs):]
     peaks, _ = signal.find_peaks(e, prominence=3.0, distance=int(0.03 * fs))
@@ -74,9 +74,9 @@ if __name__ == "__main__":
 
     all_peaks = []
     for ax, speed in zip(axes, RECORDINGS):
-        x, fs, keys = load(speed)
+        x, fs, keys = load(f"good_test_{speed}")
 
-        # Filter raw x (with DC bias) one sample at a time through our IIR class, identical to real time
+        # raw x (with DC) one sample at a time through our IIR class, as in real time
         bp = IIRfilter(SOS)
         env_filter = IIRfilter(ENV_SOS)
         y = []
@@ -99,9 +99,9 @@ if __name__ == "__main__":
             ax.axvline(k / fs, color="r", alpha=0.25) # logged key presses
         ax.set_title(f"{speed.capitalize()} (good_test_{speed})")
 
-        # Keystroke windows start 150 samples (~150 ms) before each logged key: piezo leads the key log
+        # keystroke windows start 150 samples (~150 ms) before each logged key: the piezo leads the key log
         keystroke = [x0[k - 150 : k - 150 + L] for k in keys if 150 <= k <= len(x0) - L + 150]
-        # Quiet windows: no key press within 0.5 s of the window centre
+        # quiet windows: no key press within 0.5 s of the window centre
         quiet = [x0[i : i + L] for i in range(0, len(x0) - L, L) if np.all(np.abs(keys - i - L / 2) > fs / 2)]
         f = np.fft.rfftfreq(L, 1 / fs)
         ax_key.plot(f, spectrum_dbfs(keystroke), label=speed)
@@ -113,7 +113,7 @@ if __name__ == "__main__":
 
     ax_key.set_title("Keystroke spectra")
     ax_quiet.set_title("Quiet (noise floor) spectra")
-    # Overlay band-pass magnitude response on both spectra
+    # band-pass response on a second y axis, over both spectra
     f_bp, H_bp = signal.sosfreqz(SOS, worN=np.linspace(1, FS / 2, 500, endpoint=False), fs=FS)
     for ax in (ax_key, ax_quiet):
         ax.set_ylabel("Power per bin (dBFS)")

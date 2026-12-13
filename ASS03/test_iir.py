@@ -3,6 +3,7 @@
 import numpy as np
 from iir_filter import IIRfilter
 
+
 # --- UNIT TESTS ---
 # filter x one sample at a time through a new chain
 def response(sos, x):
@@ -10,9 +11,8 @@ def response(sos, x):
     return np.array([chain.dofilter(v) for v in x])
 
 # 1. Arrange (setup inputs and conditions)
-# resonator (based on matched z-transform video)
-# these are test values, not the keystroke filter design.
-# Any values work as long as 0 < f < 0.5, and q > 0.5
+# resonator (based on the matched z-transform video)
+# test values, not our keystroke filters: any 0 < f < 0.5 and q > 0.5 work
 f = 0.1
 q = 10 # Q factor
 si = complex(-np.pi*f/q, np.pi*f*np.sqrt(4-(1/(q**2))))
