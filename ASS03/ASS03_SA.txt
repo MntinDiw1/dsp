@@ -1,135 +1,40 @@
-reading at 980 - fixed 
-changed analog circuit to include a voltage follower; this is good because the Zin(dc) ~10^13 and the very high frequency elements (like >2Mhz) are rolled off due to GBWP
-
-pizo_basic.ino:
-- stripped-down Firmata sketch (Nano Every / ATmega4809): uses INTERNAL1V5 (1.5 V) AREF for 3.33x ADC resolution, polls enabled analog pins via bitmask
-- changed millis() (1.024 ms tick -> ~980 Hz cap) to micros() with += scheduling -> ~1000 Hz (~1004.5 Hz w/ internal RC osc)
-- bumped serial baud 57600 -> 115200
-- TODO: code needs to be cleaned up
+--- HARDWARE & FIRMWARE NOTES ---
+- Reading at 980 Hz -> fixed (pyFirmata2 StandardFirmata uses MINIMUM_SAMPLING_INTERVAL = 1 ms on line 43; Nano Every internal RC resonator delivers ~1004.5 Hz).
+- Analogue front-end: 60 mm piezo disc -> 3M/500k DC bias divider (~0.68 V) -> 5.1 V Zener clamp -> MCP6271 voltage follower (Zin ~10^13 Ohm, GBWP rolls off >2 MHz) -> 300 Ohm / 1 uF RC anti-aliasing filter (fc ~530.5 Hz) -> A0.
+- Foam feet: 4 medium-density foam feet under keyboard corners isolate light desk vibrations.
+- Submitted firmware: cpp/StandardFirmata/StandardFirmata.ino (1 added line on L782: analogReference(INTERNAL1V5); for 1.47 mV/step = 3.33x finer ADC resolution).
+- Archived prototype (DO NOT SUBMIT): cpp/piezo_basic/piezo_basic.ino (115200 baud micros() test sketch; replaced by StandardFirmata).
 
 
-
-.\cpp\piezo_basic\piezo_basic.ino
-    What it does:
-    - Attempts to poll as close to set F_s = 1000Hz as possible by using non standard polling timing
-    - Uses internal Vref = 1.5V to increase ADC resolution to deltaV = v_ref/2^10 =  1.464mV (std = 4.88mV)
-    - transmits samples at 115200 baud over UART (USB)
-
-    Inconsistancies and explaination
-    - Actuall poilling rate is ~1004 Hz; most plausable explaination is the tolerance in the internal RC resonator as the Nano does not use an external xtal.
-
-    Start/stop polling & record.py note:
-    - Polling is already gated by standard Firmata REPORT_ANALOG / SYSTEM_RESET (no custom packet sandwich needed):
-        - Start polling in Python: board.analog[0].enable_reporting()
-        - Stop polling in Python:  board.analog[0].disable_reporting() (or board.exit())
-    - record.py note: record.py already calls enable_reporting() on startup and board.exit() on close, so it works without code changes. If we want to manually start/stop (pause/resume) polling mid-run in record.py, adapt record.py to toggle board.analog[0].enable_reporting() and board.analog[0].disable_reporting().
+--- VIDEO IDEAS ---
+Infomercial (definitely — Better Call Saul / 90s–2000s style):
+- Cold open: "Want to surveil your employees? IT banned keyloggers? Working with sensitive data? You need..."
+  1. Evil Inc. Co. Pvt. Ltd. tracking productivity
+  2. Detecting when actual people write code instead of prompting LLMs ("WE ARE AN AI-FIRST ORG!!")
+  3. Something boring like RSI monitoring
+- Quick tour of the actual hardware (keyboard, foam feet, piezo disc, breadboard front-end, Nano Every)
+- Live real-time demo (slow -> normal -> fast -> ultra, pin-13 LED, callback timing bar)
+- Disclaimer outro: "Side effects include overcounting Backspace, desk bumps registering as Ultra productivity, and recalibration per keyboard. Call 1-800-IIR-FILTER today."
 
 
-11/12/2026 TDL (Except report and Video and submission )
-    Status      Task:
-GENERAL
-    Complt      Delete old recordings (deleted stale data/monitor/monitor1..5.tsv and Report/figs/t4_monitor1..5.{pdf,svg})
-    Incomp      Setup Photos (placeholder figure added in Assignment3_Report.tex)
-    Incomp      REMOVE saveSVGPDF.py imports from everything before submission
-    Incomp      Re-record 1-2 fresh live monitor runs with final 102-393 Hz / threshold 20 settings (placeholder added in Task 4)
-    Complt      sort Appendix C (added typing_speed.py, saveSVGPDF.py, and StandardFirmata.ino; excluded optimise.py and piezo_basic.ino)
-    Complt      compile plots for the report (and add placeholder plots and image figures)
-TYPINGMONITOR.py
-    Complt      move statusTimer.start() after board = Arduino(PORT) and last = time.perf_counter()
-    Complt      Guard led.write(1) so we don't send repeated signals
-ALL:
-    Complt      Clean/optimise figures (cleaned filter_design.py, benchmark.py, typing_speed.py, and simplified optimise.py to 2 report plots)
-    Complt      Skeleton report written in Assignment3_Report.tex (human style matching ASS01/ASS02, tentative items in \todo{})
-saveSVGPDF.py
-    Complt      write the content for and import the save function into every plot code so it exports to .\Report\figs folder (also synced Report/reportCode.py and README.md)
-    Complt      wut is __slots__ (answered below)
-    Complt      SPELL CHECK EVERYTHING (fixed typos in test_iir.py, typing_monitor.py, typing_speed.py, benchmark.py, optimise.py, KiCad R1 3m->3M, and report)
-    Complt      TIKZ figure check
-
-Notes:
-What is __slots__?
-- Normally every Python instance keeps its attributes (self.b0, self.buffer1, etc.) in a per-object dict (__dict__), so every attribute lookup hashes a string key.
-- Defining __slots__ = ("b0", "b1", ...) replaces __dict__ with fixed C-level slots on the object: slightly faster attribute access and less RAM, at the cost of not being able to add unlisted attributes dynamically.
-- Note: Will removed __slots__ from iir_filter.py in commit f331a6f, so none of the benchmark classes use it now (fair comparison and simpler code).
-
-Note on saveSVGPDF.py vs Report/reportCode.py:
-- saveSVGPDF.py is now imported by filter_design.py, test_iir.py, benchmark.py, typing_speed.py, typing_monitor.py, optimise.py, and Report/reportCode.py so every plot script exports consistent 7-inch PDF + SVG figures to Report/figs/.
-- Remember to include saveSVGPDF.py in the final submission zip (or remove its imports if you later decide not to submit it).
-
-Vid ideas: 
-infomercail (definately)
-    0. 
-    "are you looking for a way to survail your employees"
-    "has the IT dept. said you cant put keytracking software on the PCs"
-    "do you work with sensitive information"
-    "you need..."
-    1. directed to Evil Inc. co. Pvt. Ltd. to track productivity
-    2. To detect when actual people are writing actual code instead of promting LLMs; (WE ARE AN AI FIRST ORG!!)
-    3. Smth boring Like RSI
-will defo be like B.C.S. style add maybe like 2000s or 90s style aswell
-
-Video structure:
-- infomercial cold open ("Want to surveil your employees? IT banned keyloggers? Working with sensitive data? You need...").
-- Quick tour of the actual hardware
-- actual demo
-- infomercial disclaimer outro ("Side effects include overcounting Backspace, desk bumps registering as Ultra productivity, and recalibration per keyboard. Call 1-800-IIR-FILTER today.").
-
-optimise.py will not be submitted; and the plots need to simploified/cleaned for use in the report. (Done: exports t1_opt_sensitivity and t1_opt_comparison)
-
-Ignore genAI ack rn will fix at end (left as \todo{} in Appendix A)
-
-only keep standardfirmata ino in appendix C (Done: Appendix C.9)
-
-Talk about optomise in report (Done: added Iterative Cut-off Tuning subsection in Task 1 with both cleaned figures)
-
-
-12/12/2026: TDL
-    branch and integrate leaky integrator into filtering
-    write report bassed on that
-
-Report notes/updates:
-    Setup: medium density foam feet added to the keyboard to slightly isolate from the lighter vibratios 
-
-
-    crit analysis: ideally decouple the use a lms canceller keydeck-table or measure phase delay unsing two sensors
-    crit analysis: 0-key rollover two keys pressed simultaneously will never register seperately
-
-
-13/12/2026 TDL - Code Economy, Edge Cases & Pre-Submission Audit
+--- ACTIVE TDL (Updated 13/12/2026 after codebase & report audit) ---
     Status      File / Task:
+
 TYPING_MONITOR.PY
-    Incomp      Trim UI bloat & globals: drop green flash circle (flash, FLASH_ON/OFF, flashTimer, updateFlash, flashed, flashOn) since pin-13 LED + live plots already show clicks; store typed on mw.typed instead of global typed
-    Incomp      Fix startup false fs warning: skip fs warning on first updateStatus tick until lastArrived > 0 (first packet arrives after handshake)
+    Incomp      Fix startup false fs warning: skip fs warning on first updateStatus tick until lastArrived > 0
     Incomp      Fix small thread race in updateStatus: snapshot and reset overruns/slowest at the top of updateStatus before formatting text; catch (OSError, AttributeError) on board.sp.in_waiting
-    Incomp      Ubuntu check: mixing PyQt6 (pyqtgraph) with matplotlib.pyplot.show() after pg.exec() can clash on Linux Qt5/Tk backends (simplest fix: keep typing_monitor.py pure pyqtgraph + save .tsv, plot saved runs offline)
-TYPING_SPEED.PY
-    Incomp      Line 53 threshold decay: add 1-line comment (and report note) explaining it is a nonlinear peak-hold + exponential-release threshold (not an LTI filter, so not inside IIRfilter)
-    Incomp      level(wpm): add fallback return "slow" in case wpm < 0
-    Incomp      Add import test_iir so unit tests also run automatically when testing offline without an Arduino
-    Incomp      Plot readability (t4_detection): ylim(0, 150) squashes the 0-40 envelope + dynamic threshold; consider a zoomed 1-2 s view in the report so threshold riding/decaying is clearly visible
-BENCHMARK.PY
-    Incomp      Move y.append(v) out of the timed loop in run() (avoids diluting timings) and stop calling run() a redundant 6th time for error
-    Incomp      Re-run benchmark after 150-400 Hz band-pass change and update Table 2 + IIR2filterInt max diff in report
-FILTER_DESIGN.PY
-    Incomp      Move import matplotlib.pyplot as plt inside if __name__ == "__main__" so importing FS/SOS does not pull in matplotlib
-    Incomp      Minor: spectrum_dbfs() multiplies all rfft bins by 2 (overstates DC bin 0 & Nyquist by +6 dB; scaling only bins 1:-1 is exact)
-RECORD.PY
-    Incomp      Guard if len(samples) >= 2: before fs = (len(samples) - 1) / (last_t - first_t) so closing early does not crash with TypeError/ZeroDivisionError
-CROSS-PLATFORM / PRE-SUBMISSION
-    Incomp      Replace layout="constrained" with constrained_layout=True in test_iir.py, benchmark.py, filter_design.py, typing_speed.py (Ubuntu 22.04 Matplotlib 3.5 compatibility)
-    Incomp      Strip all saveSVGPDF imports/calls from submitted scripts and keep figure export strictly in Report/reportCode.py
-    Incomp      Exclude from submission zip: optimise.py, saveSVGPDF.py, bernd_resonator.py, cpp/piezo_basic/, __pycache__/, ASS03_*.txt, ASS03_guide.pdf, Report/, Cirucit/, and stale data/monitor/ files (keep at most 1 clean 6-column live run)
-REPORT (Assignment3_Report.tex)
-    Incomp      Drop optimise.py grid-sweep subsection (L381-L404, t1_opt_sensitivity.pdf, t1_opt_comparison.pdf) and replace Iterative Cut-Off Tuning with 3-4 direct sentences justifying 150-400 Hz, 12 Hz, and 0.15 Hz from spectra/replay traces
-    Incomp      Sync entire report to 150-400 Hz / 12 Hz / 0.15 Hz after regenerating figures and 1 fresh live monitor run: text, Fig 3 dataflow (L271-L274), attenuation dB (L343), Table 1 SOS (L415-L421), Table 2 fixed-point Max diff (L494), Table 3 replay (L574-L577), and Fig 12 live trace (replace monitor6)
-    Incomp      Task 3 (L524-L545): add measured live slowest callback time from typing_monitor.py (not just offline 2.20 us/sample) plus a live warning verification (e.g. temporary time.sleep(0.002) confirming red overrun/backlog warning fires)
-    Incomp      Glitch wording (L118, L247, L630): update "drops those samples" to causal sample-and-hold (holds previous valid sample on >1 or sudden >20-step jumps to code 512)
-    Incomp      Dynamic threshold note (L365): add 1 sentence explaining the peak-tracking threshold is nonlinear (resets to env on every peak), while all 3 linear filters run through IIRfilter
-    Incomp      StandardFirmata wording (L117, L705): call it pyFirmata2's StandardFirmata (MINIMUM_SAMPLING_INTERVAL = 1 ms on L43, vs stock Arduino IDE's 10 ms) + our 1 added line analogReference(INTERNAL1V5);
-    Incomp      Fig 6 (leaky_robustness.pdf, L376): verify or state which filter settings produced it (came from deleted leaky_detector/leaky_cost.py; check numbers still hold for 150-400 Hz)
-    Incomp      YouTube URL(s) (L427, L603): insert final video link(s) and add to Moodle wiki
-    Incomp      Appendices (L643, L648, L666, L701-L702): fill in exact GenAI tool names, versions & publishers in Appendix A; remove saveSVGPDF.py from Appendix A, B & C once stripped
+    Incomp      Optional UI economy (Bernd style): drop green flash circle (~22 lines: flash, FLASH_ON/OFF, flashTimer, updateFlash, flashed, flashOn) if not needed for demo video, and store mw.typed instead of global typed
 
+CROSS-PLATFORM & PRE-SUBMISSION CLEANUP
+    Incomp      Strip matplotlib / plot_run / plt.show() from typing_monitor.py (marked with TODO (PRE-SUBMISSION); already omitted from report) so typing_monitor.py stays pure pyqtgraph + saves .tsv on Ubuntu
+    Incomp      Replace `layout="constrained"` with `constrained_layout=True` in test_iir.py, benchmark.py, filter_design.py, typing_speed.py, and glitch_test.py (Ubuntu 22.04 Matplotlib 3.5 compatibility)
+    Incomp      Strip all `saveSVGPDF` imports/calls from submitted scripts (filter_design.py, test_iir.py, benchmark.py, typing_speed.py, typing_monitor.py), keep figure export strictly in Report/reportCode.py, and remove saveSVGPDF.py from README.md + Report Appendix A, B & C
+    Incomp      Delete stale data/figures: obsolete 4-col/6-col `data/monitor/monitor1..9.tsv` and unused `Report/figs/t4_monitor2..9.*`, `leaky_robustness.*`, `t1_opt_*` (keep clean 5-col monitor10.tsv / monitor11.tsv)
+    Incomp      Sync README.md before zipping (remove saveSVGPDF.py entry; document noisy_test_<speed>.tsv and data/glitch/*.tsv if included)
+    Incomp      Exclude from submission zip: optimise.py, saveSVGPDF.py, bernd_resonator.py, cpp/piezo_basic/, __pycache__/, ASS03_*.txt, ASS03_guide.pdf, Report/, Cirucit/, and stale data/monitor/monitor1..9.tsv
 
-
-
+REPORT (Assignment3_Report.tex) & VIDEO
+    Incomp      Task 3 live check: measure live slowest callback time in typing_monitor.py + test artificial delay (e.g. temporary `time.sleep(0.002)`) confirming red overrun/backlog warning fires; replace \todo{} in Task 3
+    Incomp      Demo video & Moodle wiki: upload YouTube clip(s), insert URL(s) in Task 1 & Task 4 \todo{}, and post link on Moodle wiki
+    Incomp      Appendix A: fill in exact GenAI tool names, versions, and publishers in \todo{}
+    Incomp      Final recompile: after code cleanup & stripping saveSVGPDF.py, re-run Report/reportCode.py (if any plotted values changed) and recompile Assignment3_Report.pdf

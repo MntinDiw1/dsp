@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import numpy as np
-import matplotlib.pyplot as plt
 from scipy import signal
 from iir_filter import IIRfilter
 
@@ -54,7 +53,9 @@ def load(speed):
 # Offline analysis only, never in the real-time callback
 def spectrum_dbfs(windows):
     window = np.hanning(L)
-    amp = [np.abs(np.fft.rfft(w * window)) * 2 / np.sum(window) for w in windows]
+    scale = np.full(L // 2 + 1, 2.0 / np.sum(window)) # one-sided amplitude: double interior bins, not DC or Nyquist
+    scale[0] = scale[-1] = 1.0 / np.sum(window)
+    amp = [np.abs(np.fft.rfft(w * window)) * scale for w in windows]
     return 10 * np.log10(np.mean(np.square(amp), axis=0) / (1023 / 2) ** 2)
 
 # Envelope click peak heights after start-up transient (offline calibration only, never in the real-time callback)
@@ -66,6 +67,7 @@ def click_peaks(env, fs=FS):
 
 # --- PLOTS ---
 if __name__ == "__main__":
+    import matplotlib.pyplot as plt
     from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")

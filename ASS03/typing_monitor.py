@@ -5,12 +5,12 @@ import test_iir # unit tests run first: a failing test stops the program here
 import time
 from collections import deque
 import numpy as np
-import matplotlib.pyplot as plt # TODO (UBUNTU CHECK): mixing matplotlib with PyQt6 (pyqtgraph) + plt.show() after pg.exec() can clash on Linux Qt5/Tk backends
+import matplotlib.pyplot as plt # TODO (PRE-SUBMISSION): remove matplotlib/plot_run/plt.show() so this stays pure pyqtgraph (Ubuntu Qt clash)
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
 from filter_design import FS, LOW, HIGH, ENV_FC, BASE_DIR
-from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
+from typing_speed import TypingSpeed, THRESHOLD, level, plot_run # TODO (PRE-SUBMISSION): drop plot_run import with plt.show() below
 from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
@@ -227,8 +227,8 @@ if session:
                header=f"fs = {FS} Hz, columns: raw, band-pass, envelope (ADC steps), click (0.5 keystrokes), WPM")
     print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
 
-    # TODO (UBUNTU CHECK): calling plt.show() after pg.exec() can clash with PyQt5/TkAgg backends on Ubuntu
+    # TODO (PRE-SUBMISSION): remove plot_run / save_fig / plt.show() so typing_monitor.py stays pure pyqtgraph (Ubuntu Qt clash)
     plot_run(out, f"monitor{n}")
-    save_fig(plt.gcf(), f"t4_monitor{n}") # TODO (PRE-SUBMISSION): remove save_fig call
+    save_fig(plt.gcf(), f"t4_monitor{n}")
     plt.show()
 

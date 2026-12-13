@@ -1,8 +1,8 @@
 # Task 4 - real-time keystroke detector and typing speed (one sample at a time through our IIR filters)
 # typing_monitor.py runs this live; run this file to replay the recordings through the same code
 
+import test_iir # unit tests run first: a failing test stops the program here
 import numpy as np
-import matplotlib.pyplot as plt
 from iir_filter import IIRfilter
 from filter_design import FS, LOW, HIGH, SOS, ENV_FC, ENV_SOS, RATE_SOS, RECORDINGS, load
 
@@ -56,6 +56,7 @@ class TypingSpeed:
 # --- PLOTS ---
 # Plot a live run saved by typing_monitor.py (columns: raw, band-pass, envelope, click, WPM)
 def plot_run(out, name):
+    import matplotlib.pyplot as plt
     t = np.arange(len(out)) / FS
     clicks = t[out[:, 3] > 0]
     fig, (ax_raw, ax_env, ax_wpm) = plt.subplots(3, 1, sharex=True, figsize=(12, 8), layout="constrained")
@@ -86,6 +87,7 @@ def plot_run(out, name):
 
 # --- REPLAY THE RECORDINGS ---
 if __name__ == "__main__":
+    import matplotlib.pyplot as plt
     from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")

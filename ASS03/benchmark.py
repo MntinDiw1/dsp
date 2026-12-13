@@ -71,28 +71,38 @@ class IIR2filterInt:
 
 
 # --- BENCHMARK ---
-# filter x through the chain, one sample at a time, returns (seconds per sample, output)
-def run(section_class, x):
+# time filtering x one sample at a time through the chain (no list append inside the timed loop)
+def time_run(section_class, x):
     sections = [section_class(row[:3], row[3:]) for row in SOS]
-    y = []
-
     t0 = time.perf_counter()
     for v in x:
         for section in sections:
             v = section.dofilter(v)
+    return (time.perf_counter() - t0) / len(x)
+
+# filter x once and keep the output to check numerical difference against our class
+def run_output(section_class, x):
+    sections = [section_class(row[:3], row[3:]) for row in SOS]
+    y = []
+    for v in x:
+        for section in sections:
+            v = section.dofilter(v)
         y.append(v)
-    return (time.perf_counter() - t0) / len(x), y
+    return y
 
 approaches = {"DF II, floats (ours)": IIR2filter, "DF II, numpy scalars": IIR2filterNumpy,
               "DF II, indexed numpy arrays (notes)": IIR2filterIndexed, "DF II, indexed float lists": IIR2filterIndexedList,
               "DF I, floats": IIR2filterDF1, "DF I, fixed point ints (notes)": IIR2filterInt}
 x = np.random.default_rng(0).integers(-2**15, 2**15, 20000).tolist() # 16 bit samples as python ints, as in the notes
-y_ours = run(IIR2filter, x)[1]
 
 times = []
+y_ours = None
 for name, section_class in approaches.items():
-    times.append(min(run(section_class, x)[0] for _ in range(5)) * 1e6) # best of 5 runs (us)
-    error = np.max(np.abs(np.subtract(run(section_class, x)[1], y_ours))) # rounding error of fixed point
+    times.append(min(time_run(section_class, x) for _ in range(5)) * 1e6) # best of 5 runs (us)
+    y = run_output(section_class, x)
+    if y_ours is None:
+        y_ours = y
+    error = np.max(np.abs(np.subtract(y, y_ours))) # rounding error of fixed point
     print(f"{name}: {times[-1]:.2f} us per sample, max difference to ours: {error:.2g}")
 
 

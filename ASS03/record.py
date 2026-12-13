@@ -71,10 +71,11 @@ board.exit() # also stops sampling and closes the serial port
 
 
 # --- SAVE ---
-fs = (len(samples) - 1) / (last_t - first_t) # measured sampling rate
-# header: key list at the top of the file (np.loadtxt skips these # lines), samples below
-key_list = "\n".join(f"{i}\t{i / fs:.3f}\t{key}" for i, key in keys)
-header = f"fs = {fs:.2f} Hz, VREF = {VREF} V, samples: A0 as fraction of AREF\nkeys: sample index, time (s), key\n{key_list}"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-np.savetxt(DATA_DIR / f"{name}.tsv", samples, fmt="%.4f", header=header)
-print(f"Saved {name}: {len(samples)} samples, {len(keys)} key presses, fs {fs:.2f} Hz, DC bias {np.mean(samples) * VREF:.3f} V")
+if len(samples) >= 2 and last_t > first_t:
+    fs = (len(samples) - 1) / (last_t - first_t) # measured sampling rate
+    # header: key list at the top of the file (np.loadtxt skips these # lines), samples below
+    key_list = "\n".join(f"{i}\t{i / fs:.3f}\t{key}" for i, key in keys)
+    header = f"fs = {fs:.2f} Hz, VREF = {VREF} V, samples: A0 as fraction of AREF\nkeys: sample index, time (s), key\n{key_list}"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    np.savetxt(DATA_DIR / f"{name}.tsv", samples, fmt="%.4f", header=header)
+    print(f"Saved {name}: {len(samples)} samples, {len(keys)} key presses, fs {fs:.2f} Hz, DC bias {np.mean(samples) * VREF:.3f} V")
