@@ -1,7 +1,8 @@
-# main program: unit tests, our IIR filters, a replay of the speed-ramp recording (raw vs filtered), then the real-time monitor
-# runs without the Arduino up to the plots; the real-time monitor needs the board with cpp/StandardFirmata
+# main program: unit tests, our IIR filters and a replay of the speed-ramp recording (raw vs filtered)
+# python3 main.py -scope: then the real-time monitor, which needs the board with cpp/StandardFirmata
 
 import test_iir # unit tests run first: a failing test stops the program here
+import sys
 import numpy as np
 import matplotlib.pyplot as plt
 from iir_filter import IIRfilter
@@ -9,7 +10,7 @@ from filter_design import LOW, HIGH, SOS, ENV_FC, ENV_SOS, RATE_FC, RATE_SOS, lo
 from typing_speed import TypingSpeed, WPM_SCALE, plot_run
 
 
-RECORDING = "good_test_ultra" # placeholder until the speed-ramp recording, data/recordings/ramp_test.tsv, is made
+RECORDING = "ramp_test"
 
 
 # --- FILTERS ---
@@ -33,8 +34,9 @@ typed = np.array([rate.dofilter(k) for k in key_log]) * WPM_SCALE
 
 print(f"{RECORDING}: {len(keys)} keys logged, {np.sum(out[:, 3]):.1f} keystrokes detected")
 plot_run(out, RECORDING, typed)
-plt.show() # the real-time monitor starts when this window is closed
+plt.show() # with -scope, the real-time monitor starts when this window is closed
 
 
 # --- REAL-TIME MONITOR ---
-import typing_monitor # live scope, typing speed and callback timing; stops with a message if no Arduino is found
+if "-scope" in sys.argv[1:]:
+    import typing_monitor # live scope, typing speed and callback timing; stops with a message if no Arduino is found

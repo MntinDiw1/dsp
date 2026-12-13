@@ -14,7 +14,13 @@ Infomercial (definitely — Better Call Saul / 90s–2000s style):
   3. Something boring like RSI monitoring
 - Quick tour of the actual hardware (keyboard, foam feet, piezo disc, breadboard front-end, Nano Every)
 - Live real-time demo (slow -> normal -> fast -> ultra, pin-13 LED, callback timing bar)
-- Disclaimer outro: "Side effects include overcounting Backspace, desk bumps registering as Ultra productivity, and recalibration per keyboard. Call 1-800-IIR-FILTER today."
+
+- Disclaimer: desk bumps, special characters, and spacebar may cause overcounting.  
+
+We are not liable for employee revolts, you getting fired, or legal ramifications. 
+
+
+Call 1-800-IIR-FILTER today."
 
 
 --- ACTIVE TDL (Updated 13/12/2026 after codebase & report audit) ---
