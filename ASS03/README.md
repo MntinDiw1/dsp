@@ -1,9 +1,9 @@
 # Real-time typing speed monitor (ENG4053 DSP, Assignment 3)
 
 A piezo disc on the keyboard picks up the click of every key. An Arduino Nano Every samples it at ~1004.5 Hz
-(pyFirmata2 callbacks), our IIR filter chain band-passes it (100-395 Hz) and smooths `|band-pass|` with a
-1st-order IIR leaky integrator (20 Hz envelope), a dynamic threshold detects each click, and a 1st-order IIR
-rate low-pass (0.2 Hz) turns clicks into words per minute, shown as a level: slow, normal, fast or ultra.
+(pyFirmata2 callbacks), our IIR filter chain band-passes it (150-400 Hz) and smooths `|band-pass|` with a
+1st-order IIR leaky integrator (12 Hz envelope), a dynamic threshold detects each click, and a 1st-order IIR
+rate low-pass (0.15 Hz) turns clicks into words per minute, shown as a level: slow, normal, fast or ultra.
 
 ## Files
 - `iir_filter.py`: IIR filter class, a chain of 2nd order sections (Task 2)

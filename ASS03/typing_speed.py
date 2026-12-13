@@ -8,7 +8,7 @@ from filter_design import FS, LOW, HIGH, SOS, ENV_FC, ENV_SOS, RATE_SOS, RECORDI
 
 
 # --- DETECTOR PARAMETERS ---
-THRESHOLD = 4.0          # ADC steps: idle envelope floor (above quiet noise floor)
+THRESHOLD = 5.0          # ADC steps: floor the threshold decays to (quiet envelope < 1; at 4 key rebounds count as clicks)
 DECAY_TAU = 0.01         # s: exponential decay time constant from each peak back to THRESHOLD
 DROP = 0.55              # fraction of peak below which peak tracking ends and decay starts
 STARTUP = int(0.15 * FS) # samples: ignore filter start-up transient
