@@ -166,7 +166,7 @@ def updateStatus():
     warning = ""
     if overruns:
         warning += f" WARNING: {overruns} callbacks slower than the sampling interval."
-    if abs(fs - FS) > 0.05 * FS: # allow small USB packet jitter over 0.5 s
+    if lastArrived and abs(fs - FS) > 0.05 * FS: # allow small USB packet jitter over 0.5 s (skip first startup tick)
         warning += f" WARNING: sampling rate is more than 5% off the {FS} Hz the filters were designed for."
     if queued > 0.1 * FS: # >0.1 s waiting in serial buffer
         warning += f" WARNING: processing is falling behind ({queued} samples waiting)."

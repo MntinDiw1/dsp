@@ -20,15 +20,11 @@ Infomercial (definitely — Better Call Saul / 90s–2000s style):
 --- ACTIVE TDL (Updated 13/12/2026 after codebase & report audit) ---
     Status      File / Task:
 
-TYPING_MONITOR.PY
-    Incomp      Fix startup false fs warning: skip fs warning on first updateStatus tick until lastArrived > 0
-    Incomp      Fix small thread race in updateStatus: snapshot and reset overruns/slowest at the top of updateStatus before formatting text; catch (OSError, AttributeError) on board.sp.in_waiting
-    Incomp      Optional UI economy (Bernd style): drop green flash circle (~22 lines: flash, FLASH_ON/OFF, flashTimer, updateFlash, flashed, flashOn) if not needed for demo video, and store mw.typed instead of global typed
-
 CROSS-PLATFORM & PRE-SUBMISSION CLEANUP
     Incomp      Strip matplotlib / plot_run / plt.show() from typing_monitor.py (marked with TODO (PRE-SUBMISSION); already omitted from report) so typing_monitor.py stays pure pyqtgraph + saves .tsv on Ubuntu
     Incomp      Replace `layout="constrained"` with `constrained_layout=True` in test_iir.py, benchmark.py, filter_design.py, typing_speed.py, and glitch_test.py (Ubuntu 22.04 Matplotlib 3.5 compatibility)
     Incomp      Strip all `saveSVGPDF` imports/calls from submitted scripts (filter_design.py, test_iir.py, benchmark.py, typing_speed.py, typing_monitor.py), keep figure export strictly in Report/reportCode.py, and remove saveSVGPDF.py from README.md + Report Appendix A, B & C
+    
     Incomp      Delete stale data/figures: obsolete 4-col/6-col `data/monitor/monitor1..9.tsv` and unused `Report/figs/t4_monitor2..9.*`, `leaky_robustness.*`, `t1_opt_*` (keep clean 5-col monitor10.tsv / monitor11.tsv)
     Incomp      Sync README.md before zipping (remove saveSVGPDF.py entry; document noisy_test_<speed>.tsv and data/glitch/*.tsv if included)
     Incomp      Exclude from submission zip: optimise.py, saveSVGPDF.py, bernd_resonator.py, cpp/piezo_basic/, __pycache__/, ASS03_*.txt, ASS03_guide.pdf, Report/, Cirucit/, and stale data/monitor/monitor1..9.tsv
