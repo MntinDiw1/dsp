@@ -68,7 +68,6 @@ def click_peaks(env, fs=FS):
 # --- PLOTS ---
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
 
@@ -113,16 +112,13 @@ if __name__ == "__main__":
 
     ax_key.set_title("Keystroke spectra")
     ax_quiet.set_title("Quiet (noise floor) spectra")
-    # band-pass response on a second y axis, over both spectra
+    # band-pass gain (dB) on the same axis as the spectra (dBFS)
     f_bp, H_bp = signal.sosfreqz(SOS, worN=np.linspace(1, FS / 2, 500, endpoint=False), fs=FS)
     for ax in (ax_key, ax_quiet):
-        ax.set_ylabel("Power per bin (dBFS)")
-        ax.legend()
-        gain = ax.twinx()
-        gain.plot(f_bp, 20 * np.log10(np.abs(H_bp)), "k:")
-        gain.set_ylim(-40, 3)
-        gain.set_ylabel("Band-pass gain (dB, dotted)")
-        gain.grid(False)
+        ax.plot(f_bp, 20 * np.log10(np.abs(H_bp)), "k:", label="band-pass gain (dB)")
+        ax.set_ylim(-95, 5)
+        ax.set_ylabel("Amplitude (dB)")
+        ax.legend(loc="lower right")
     ax_quiet.set_xlabel("Frequency (Hz)")
 
     mean_peak = float(np.mean(all_peaks))
@@ -131,6 +127,4 @@ if __name__ == "__main__":
     print("Band-pass SOS [b0, b1, b2, a0, a1, a2]:\n", SOS)
     print(f"Envelope LPF ({ENV_FC:g} Hz) SOS:", ENV_SOS)
     print(f"Rate LPF ({RATE_FC:g} Hz) SOS:", RATE_SOS)
-    save_fig(fig, "t1_recordings")
-    save_fig(fig_spectra, "t1_spectra")
     plt.show()

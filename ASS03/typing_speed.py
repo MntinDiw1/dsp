@@ -70,10 +70,10 @@ def plot_run(out, name, typed=None):
     ax_env.plot(t, out[:, 2], linewidth=0.9, label=f"envelope ({ENV_FC:g} Hz)")
     ax_env.axhline(THRESHOLD, color="tab:red", linewidth=0.9, linestyle="--", label=f"static threshold ({THRESHOLD:g})")
     ax_env.plot(clicks, np.full(len(clicks), marker_y), "kv", markersize=4, label="detected click")
-    ax_env.set_ylim(0, marker_y * 1.18)
+    ax_env.set_ylim(0, marker_y * 1.4) # room for the legend above the markers
     ax_env.set_title(f"Band-pass {LOW}-{HIGH} Hz + leaky envelope: {len(clicks)} clicks = {len(clicks) / 2:.1f} keystrokes detected")
     ax_env.set_ylabel("ADC steps")
-    ax_env.legend(loc="upper right")
+    ax_env.legend(loc="upper right", ncol=4)
 
     ax_wpm.plot(t, out[:, 4], label="detected")
     if typed is not None:
@@ -91,7 +91,6 @@ def plot_run(out, name, typed=None):
 # --- REPLAY THE RECORDINGS ---
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
     fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
     fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")
 
@@ -130,7 +129,5 @@ if __name__ == "__main__":
     ax_wpm.set_ylabel("Speed (WPM, 5 keystrokes per word)")
     ax_wpm.legend()
 
-    save_fig(fig, "t4_detection")
-    save_fig(fig_wpm, "t4_wpm")
     plt.show()
 

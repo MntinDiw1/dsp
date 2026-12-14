@@ -12,7 +12,6 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
 from filter_design import FS, LOW, HIGH, ENV_FC, BASE_DIR
 from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
-from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
 PORT = Arduino.AUTODETECT
@@ -230,6 +229,5 @@ if session:
     print(f"Saved monitor{n}: {len(out)} samples, {detected:.1f} keystrokes detected, {typed} typed")
 
     plot_run(out, f"monitor{n}")
-    save_fig(plt.gcf(), f"t4_monitor{n}")
     plt.show()
 
