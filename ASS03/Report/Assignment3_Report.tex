@@ -646,7 +646,6 @@ python3 main.py -scope   # the same, then the live monitor (Arduino)
 \end{verbatim}
 \texttt{main.py} runs the unit tests, prints the three filters and replays \texttt{ramp\_test} through the real-time code.
 With \texttt{-scope}, closing its plot starts the live monitor, which needs the Arduino with \nolinkurl{cpp/StandardFirmata} uploaded and the front end on \texttt{A0}; without a board it stops with a message.
-On Ubuntu, add yourself to the \texttt{dialout} group first (\texttt{sudo usermod -aG dialout \$USER}, then log in again).
 Type into the monitor window to compare detected and typed keys; closing it saves the run to \nolinkurl{data/monitor/monitorN.tsv} and plots it.
 
 Every script also runs on its own: \texttt{filter\_design.py} (recordings, spectra, coefficients), \texttt{test\_iir.py} (test plots), \texttt{benchmark.py}, \texttt{typing\_speed.py} (replay of the reference recordings), \texttt{record.py} (a new recording, needs the board) and \texttt{glitch\_test.py}, which records \SI{2}{\minute} of quiet under a label (\texttt{python3 glitch\_test.py usb}) and compares the saved runs when run without one.
