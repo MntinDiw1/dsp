@@ -326,4 +326,26 @@ handles, labels = axes[2, 0].get_legend_handles_labels()
 unique = dict(zip(labels, handles)) # one entry per label (a key line is drawn on every axis)
 fig.legend(unique.values(), unique.keys(), loc="outside lower center", ncol=4) # below the plots, clear of the traces
 save(fig, "t1_keystrokes")
+
+
+# --- ZOOM: LIVE RUN monitor13 (Figure 11), the signals typing_monitor.py computed in real time ---
+fig, axes = plt.subplots(3, 2, sharex="col", figsize=(7, 5.4), layout="constrained")
+t = np.arange(len(live)) / FS
+for col, (title, t0, t1) in enumerate([("Live, slower typing (monitor13, ~35 WPM)", 15.2, 16.4),
+                                       ("Live, faster typing (monitor13, ~75 WPM)", 39.3, 40.5)]):
+    shown = (t >= t0) & (t <= t1)
+    clicks = t[shown][live[shown, 3] > 0]
+    axes[0, col].plot(t[shown], live[shown, 0], linewidth=0.8)
+    axes[0, col].set_title(title)
+    axes[1, col].plot(t[shown], live[shown, 1], linewidth=0.8, color="tab:orange")
+    axes[2, col].plot(t[shown], live[shown, 2], linewidth=1.0, color="tab:green", label="envelope")
+    axes[2, col].axhline(THRESHOLD, color="tab:red", linewidth=0.9, linestyle="--", label="threshold")
+    axes[2, col].plot(clicks, np.full(len(clicks), 1.12 * np.max(live[shown, 2])), "kv", markersize=4, label="detected click")
+    axes[2, col].set_xlabel("Time (s)")
+axes[0, 0].set_ylabel("Raw (ADC steps)")
+axes[1, 0].set_ylabel("Band-pass (ADC steps)")
+axes[2, 0].set_ylabel("Envelope (ADC steps)")
+handles, labels = axes[2, 0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="outside lower center", ncol=3)
+save(fig, "t4_live")
 plt.show()
