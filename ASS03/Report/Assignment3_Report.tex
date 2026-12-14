@@ -515,7 +515,7 @@ It also counts the samples that have \emph{arrived}: those processed plus those 
 A slow callback therefore shows up as overruns and a growing backlog, not as a false drop in $f_s$, and each warning means one thing: callbacks slower than $T_s$, a sampling rate more than 5\% off the design value, or more than \SI{0.1}{\second} of samples waiting.
 Any of them turns the status line red and prints the warning in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog.
 
-\todo{Live check, needs the board: run \texttt{python3 main.py -scope}, type for a minute and note the ``slowest callback'' in the status line (screenshot). Then add \texttt{time.sleep(0.002)} at the top of \texttt{callBack}, run again, take a screenshot of the red warning and remove the sleep. Put both here.}
+\todo{Screenshot of the monitor window during a live run (\texttt{python3 main.py -scope}).}
 
 \paragraph{Optimising the pipeline.}
 \begin{itemize}
