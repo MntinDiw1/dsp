@@ -74,14 +74,14 @@
 
 \paragraph{The problem.}
 Typing-speed tools read key events from the operating system.
-That is exactly what locked-down work computers block, and it means trusting a program with everything you type.
+That needs software that locked-down work computers may not allow, and it means trusting a program with everything you type.
 We measure typing speed without touching the computer at all.
 A piezo disc under the keyboard picks up the vibration of every key, an Arduino Nano Every samples it at about \SI{1}{\kilo\hertz} through \texttt{pyFirmata2}, and IIR filters running in the \texttt{pyFirmata2} callback turn the vibration into a typing speed, one sample at a time.
 As suggested in the lab, the monitor shows a speed level rather than an exact number (\textit{slow} below \SI{40}{\wpm}, \textit{normal} from 40, \textit{fast} from 60 and \textit{ultra} from \SI{80}{\wpm}).
 A green dot in its window flashes once per keystroke, the board's LED lights at every click, and the monitor scores itself live against the keys typed into its window.
 
 The raw signal cannot simply be counted.
-It sits on a DC bias of about \SI{0.69}{\volt}, every key sets the keyboard and desk ringing at around \SI{40}{\hertz}, and there is \SI{50}{\hertz} mains hum (Figures~\ref{fig:t1_keys} and~\ref{fig:t1_spectra}).
+It sits on a DC bias of about \SI{0.69}{\volt}, in our recordings every key sets the keyboard and desk ringing at around \SI{40}{\hertz}, and there is \SI{50}{\hertz} mains hum (Figures~\ref{fig:t1_keys} and~\ref{fig:t1_spectra}).
 The filters have to remove all of this, turn each click into a single bump that a threshold can count, and smooth the clicks into a steady speed.
 
 \paragraph{Hardware and analogue front end.}
@@ -91,8 +91,9 @@ A twisted pair connects the disc to the front end in Figure~\ref{fig:t1_circuit}
   \item \emph{Bias.} The disc swings both sides of \SI{0}{\volt}, but the ADC reads only 0 to \SI{1.5}{\volt}.
   \texttt{R1} (\SI{3}{\mega\ohm}, three \SI{1}{\mega\ohm} in series) and \texttt{R2} (\SI{500}{\kilo\ohm}, two \SI{1}{\mega\ohm} in parallel) lift it to $V_\text{bias} = \SI{5}{\volt} \cdot R_2/(R_1+R_2) \approx \SI{0.71}{\volt}$; we measure \SI{0.685}{\volt} (467 ADC steps) in the reference recordings.
   The high resistance ($R_1 \parallel R_2 \approx \SI{429}{\kilo\ohm}$) keeps the load on the disc light.
-  \todo{The disc's capacitance $C_p$ and $R_1 \parallel R_2$ also form a high-pass, $f_c = 1/(2\pi \cdot \SI{429}{\kilo\ohm} \cdot C_p)$: measure or look up $C_p$ and give $f_c$ here.}
-  \item \emph{Protection.} The \SI{5.1}{\volt} Zener \texttt{D1} clamps the spikes of hard hits (at \SI{5.1}{\volt}, and at its forward voltage of about \SI{-0.7}{\volt} on the negative side), which protects the op-amp's input pin.
+  The disc's own capacitance $C_p$ and $R_1 \parallel R_2$ also form a high-pass, $f_c = 1/(2\pi \cdot \SI{429}{\kilo\ohm} \cdot C_p)$.
+  We did not measure $C_p$, but the corner stays below our \SI{150}{\hertz} band edge for any $C_p$ above \SI{2.5}{\nano\farad}.
+  \item \emph{Protection.} The \SI{5.1}{\volt} Zener \texttt{D1} clamps the spikes of hard hits (at \SI{5.1}{\volt}, and at its forward voltage of about \SI{-0.7}{\volt} on the negative side), which protects the op-amp's input pin: both stay within the \texttt{MCP6271}'s absolute maximum rating for its analogue inputs, $V_{SS} - \SI{1.0}{\volt}$ to $V_{DD} + \SI{1.0}{\volt}$\footnote{Microchip, \textit{MCP6271/1R/2/3/4/5 data sheet}, DS20001810G, 2019, Absolute Maximum Ratings.}.
   \item \emph{Buffer.} An \texttt{MCP6271} voltage follower (input impedance about $10^{13}\,\Omega$) isolates the high-impedance sensor node from the RC filter and the ADC's sample-and-hold.
   \item \emph{Anti-alias filter.} \texttt{R3} = \SI{300}{\ohm} and \texttt{C1} = \SI{1}{\micro\farad} form a first-order low-pass with $f_c = 1/(2\pi R_3 C_1) \approx \SI{530}{\hertz}$.
   This lies above Nyquist ($f_s/2 \approx \SI{502}{\hertz}$), where the filter still passes $1/\sqrt{1+(502/530)^2} \approx 0.73$ of the amplitude, so it weakens content above Nyquist rather than removing it (Section~\ref{sec:critical}).
@@ -285,7 +286,7 @@ Figure~\ref{fig:t1_keys} zooms into two recordings.
 At slow speed every key gives two bursts, 70 to \SI{140}{\milli\second} apart, which we take to be the key going down and coming back up.
 A detector that counts bursts therefore counts every key twice, so each click is worth 0.5 keystrokes.
 After each burst the raw signal rings at around \SI{40}{\hertz} as the keyboard and desk resonate, and the band-pass removes this ringing.
-The bursts also come slightly before the red lines, because matplotlib logs a key a few tens of milliseconds after its vibration reaches the ADC.
+The bursts also come slightly before the red lines, most likely because matplotlib logs a key a few tens of milliseconds after its vibration reaches the ADC.
 At about \SI{110}{\wpm} (right) the bursts of neighbouring keys run into each other, which limits how fast we can count (Section~\ref{sec:task4}).
 
 \begin{figure}[H]
@@ -311,7 +312,7 @@ All three run in our \texttt{IIRfilter} class (Table~\ref{tab:sos}):
 
 \begin{enumerate}
   \item \emph{Band-pass, \rng{150}{400}\,\si{\hertz}.} A 4th-order Butterworth design from \texttt{scipy.signal.butter} (\texttt{output="sos"}, $f_s = \SI{1004.5}{\hertz}$), which makes an 8th-order band-pass in four 2nd-order sections.
-  Its edges are the \SI{-3}{\decibel} points and the passband between them is flat.
+  Its edges are the \SI{-3}{\decibel} points, and between them the Butterworth passband is maximally flat, with no ripple.
   The dotted curve in Figure~\ref{fig:t1_spectra} shows the gain at about \SI{-55}{\decibel} at the \SI{40}{\hertz} ringing, \SI{-45}{\decibel} at the \SI{50}{\hertz} mains and \SI{-20}{\decibel} at \SI{100}{\hertz}.
   We read the edges off the spectra first and then tuned them by hand (Table~\ref{tab:cutoffs}).
   \item \emph{Envelope (leaky integrator), \SI{12}{\hertz}.} Our own design by the matched $z$-transform: the analogue pole $s = -2\pi f_c$ maps to $z = a = e^{-2\pi f_c/f_s}$, which gives, with unity gain at DC,
@@ -425,7 +426,10 @@ Only the final setting gets all eight levels right with so few false clicks.
 \end{table}
 
 \paragraph{Video.}
-\todo{YouTube link(s) to the setup and the real-time demo; also post the link on the Moodle wiki.}
+\url{https://www.youtube.com/watch?v=QPVE0yfzvC4} (\SI{40}{\second}).
+The video is a mock infomercial: its ``problem'', a boss who wants to watch how fast his employees type, is there for comedy and has nothing to do with our use case.
+From 0:10 to 0:22 it shows the real system, in real time: typing on the Dell keyboard with the piezo underneath, and the monitor's raw, band-pass and envelope plots scrolling live while the level climbs from \textit{slow} to \textit{ultra} as the typing speeds up.
+The closing disclaimer, that desk bumps and special keys overcount, is true (Section~\ref{sec:critical}).
 
 % =====================================================
 \section{Task 2: IIR Filter Class, Unit Tests and Benchmark}
@@ -469,8 +473,8 @@ Following the lab feedback we compared Direct Form~I and~II and different number
 Our class is the fastest at \SI{0.80}{\micro\second} per sample, 3.4 times faster than the lecture-style version that indexes NumPy coefficient arrays every sample (Table~\ref{tab:benchmark}).
 The same indexed code with Python float lists runs at \SI{0.92}{\micro\second}, so the slow part is not the indexing but the NumPy scalars it returns, since every operation on them goes through NumPy's dispatch.
 Storing the coefficients as attributes saves another \SI{0.12}{\micro\second}.
-DF~II beats DF~I (0.80 against \SI{0.96}{\micro\second}) because it shifts two delay variables instead of four.
-Fixed point as in the lecture notes ($W = 14$ bits, rounded) is slower in Python (\SI{1.46}{\micro\second}), because Python integers are arbitrary-precision objects rather than machine words, and its rounding leaves an error of up to 12 steps on the 16-bit input.
+DF~II beats DF~I (0.80 against \SI{0.96}{\micro\second}) most likely because it shifts two delay variables instead of four.
+Fixed point as in the lecture notes ($W = 14$ bits, rounded) is slower in Python (\SI{1.46}{\micro\second}), most likely because Python integers are arbitrary-precision objects rather than machine words, and its rounding leaves an error of up to 12 steps on the 16-bit input.
 
 \begin{table}[H]
   \centering
@@ -515,10 +519,16 @@ It also counts the samples that have \emph{arrived}: those processed plus those 
 A slow callback therefore shows up as overruns and a growing backlog, not as a false drop in $f_s$, and each warning means one thing: callbacks slower than $T_s$, a sampling rate more than 5\% off the design value, or more than \SI{0.1}{\second} of samples waiting.
 Any of them turns the status line red and prints the warning in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog (Figure~\ref{fig:t3_monitor}).
 
+Figure~\ref{fig:t3_monitor} is a screenshot from a live run with the final setup.
+The measured $f_s$ was \SI{1003.0}{\hertz}, within 0.2\% of the design value.
+In that half-second one callback took \SI{1904}{\micro\second}, longer than the sampling interval, so the check counted it, turned the status line red and printed the warning.
+The backlog stayed at zero: the few samples that queued behind the slow callback were processed straight after it, so the pipeline kept up.
+We did not find out what caused the slow callback; the most likely candidates are the LED write over the serial port and the Qt thread holding Python's interpreter lock during a redraw.
+
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.78\textwidth]{monitor.png}
-  \caption{The live monitor window (\texttt{python3 main.py -scope}) showing the speed level, live keystroke count, raw, band-pass and envelope plots with the static threshold, and the timing status line turning red after a single callback overrun (\SI{1904}{\micro\second} vs.\ $T_s = \SI{996}{\micro\second}$) with zero backlog.}
+  \caption{The live monitor window (\texttt{python3 main.py -scope}) showing the speed level, live keystroke count, raw, band-pass and envelope plots with the static threshold, and the timing status line turning red after a single callback overrun (\SI{1904}{\micro\second} against $T_s \approx \SI{996}{\micro\second}$) with zero backlog.}
   \label{fig:t3_monitor}
 \end{figure}
 
@@ -538,7 +548,7 @@ Any of them turns the status line red and prints the warning in the terminal; th
 \paragraph{Filtered against raw.}
 In every recording the band-pass removes the DC level (467 steps), the mains hum and the \SI{40}{\hertz} ringing (Figure~\ref{fig:t1_keys}).
 In the quiet parts its output stays close to zero and the envelope below 0.9 steps.
-What is left are the bursts of the key presses and releases, and the envelope turns each of them into one bump for the threshold to count.
+What is left are the bursts of the key presses and releases, and the envelope turns each of them into a bump for the threshold to count.
 The whole recordings and the live run look the same (Figures~\ref{fig:t4_ramp} and~\ref{fig:t4_live}).
 
 \paragraph{Replay of the recordings.}
@@ -595,7 +605,7 @@ In the speed plot the detected WPM follows the typed WPM up to about \SI{80}{\wp
 Figure~\ref{fig:t4_live} is a \SI{76.5}{\second} live run of \texttt{typing\_monitor.py} in which Will typed into the monitor window, so the program also counted the real key presses: 216.5 detected of 273 typed (79\%), a little below the ramp.
 The level climbs through \textit{normal} and \textit{fast} to \textit{ultra} and falls back towards \textit{slow} within a few seconds of each pause.
 The hardest keys reach the ends of the ADC range: 22 samples clip at 1023 and the lowest sample is 2 steps (\texttt{reportCode.py}).
-\todo{YouTube link of the live demo showing the raw and filtered signals in real time.}
+The video (\url{https://www.youtube.com/watch?v=QPVE0yfzvC4}, 0:10 to 0:22) shows the same monitor running live on the Dell keyboard, with the raw, band-pass and envelope plots updating in real time as the level rises from \textit{slow} to \textit{ultra}.
 
 \begin{figure}[tbp]
   \centering
@@ -606,8 +616,8 @@ The hardest keys reach the ends of the ADC range: 22 samples clip at 1023 and th
 
 \paragraph{Were we successful?}
 Mostly.
-The monitor runs in real time with a huge margin (0.15\% of the sampling interval), never clicked on a quiet desk, showed the right level on all eight reference takes and followed the ramp up to \textit{ultra}.
-As an exact keystroke counter it is weaker than we hoped: on data it was not tuned on it finds 79 to 84\% of the keys, and fewer the faster you type.
+The filters and the detector take 0.15\% of the sampling interval, the live check showed the pipeline keeping up (Figure~\ref{fig:t3_monitor}), and the monitor never clicked on a quiet desk, showed the right level on all eight reference takes and followed the ramp up to \textit{ultra}.
+As an exact keystroke counter it is weaker than we hoped: on data it was not tuned on it finds 79 to 84\% of the keys, and somewhat fewer above about \SI{70}{\wpm}.
 
 \paragraph{Critical analysis.}
 \label{sec:critical}

@@ -194,7 +194,7 @@ for group in RECORDINGS:
 x, fs, keys = load("ramp_test")
 detector = TypingSpeed()
 clicks = np.array([detector.process(v)[2] for v in x.tolist()])
-lead = int(0.15 * fs) # the piezo click comes before matplotlib logs the key
+lead = int(0.15 * fs) # margin: the piezo click comes a few tens of ms before matplotlib logs the key
 print("\nSpeed ramp, five parts of 26 keys")
 for part in np.array_split(np.arange(len(keys)), 5):
     first, last = keys[part[0]], keys[part[-1]]

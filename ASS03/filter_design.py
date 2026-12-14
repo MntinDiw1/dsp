@@ -117,7 +117,7 @@ if __name__ == "__main__":
     for ax in (ax_key, ax_quiet):
         ax.plot(f_bp, 20 * np.log10(np.abs(H_bp)), "k:", label="band-pass gain (dB)")
         ax.set_ylim(-95, 5)
-        ax.set_ylabel("Amplitude (dB)")
+        ax.set_ylabel("Level (dBFS), gain (dB)")
         ax.legend(loc="lower right")
     ax_quiet.set_xlabel("Frequency (Hz)")
 

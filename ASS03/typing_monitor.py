@@ -17,7 +17,7 @@ from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
 PORT = Arduino.AUTODETECT
 samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
-T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s), computed once
+T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s)
 T_SAMPLE = 1.0 / FS # sampling interval (s): time budget of one callback
 
 
@@ -25,19 +25,19 @@ T_SAMPLE = 1.0 / FS # sampling interval (s): time budget of one callback
 class QtPanningPlot:
     def __init__(self, layout, title, yrange, pens=("w",)):
         self.pw = pg.PlotWidget(title=title)
-        self.pw.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus) # key presses go to the window, which counts them
+        self.pw.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus) # key presses go to the window which counts them
         layout.addWidget(self.pw)
         self.pw.setYRange(*yrange)
         self.pw.setXRange(0, N_PLOT / FS)
         self.curves = [self.pw.plot(pen=pen) for pen in pens]
-        self.buffers = [deque(maxlen=N_PLOT) for _ in pens] # O(1) append, no slicing when drawing
+        self.buffers = [deque(maxlen=N_PLOT) for _ in pens] # O(1) append
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update)
-        self.timer.start(100) # redraw every 100 ms, outside the callback
+        self.timer.start(100) # redraw every 100 ms outside callback
 
     def update(self):
         for curve, buf in zip(self.curves, self.buffers):
-            y = np.array(buf.copy()) # atomic snapshot while the callback keeps appending
+            y = np.array(buf.copy())
             if len(y):
                 curve.setData(x=T_AXIS[:len(y)], y=y)
 
@@ -69,7 +69,7 @@ l.addLayout(header)
 speedLabel = QtWidgets.QLabel()
 speedLabel.setStyleSheet("font-size: 32pt")
 header.addWidget(speedLabel)
-flash = QtWidgets.QLabel() # green circle: flashes at each detected keystroke
+flash = QtWidgets.QLabel() # green circle that flashes at each detected keystroke (press + release)
 flash.setFixedSize(24, 24)
 header.addWidget(flash, alignment=QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignRight)
 FLASH_ON = "background: #00e000; border-radius: 12px"
@@ -89,10 +89,10 @@ envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("r", wi
 
 
 # --- CALLBACK ---
-monitor = TypingSpeed() # band-pass, leaky envelope, static threshold, and rate low-pass
+monitor = TypingSpeed()
 LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click (~150 ms)
 ledCountdown = 0
-session = [] # raw, band-pass, envelope, click, WPM (saved on window close)
+session = [] # raw, band-pass, envelope, click, WPM
 detected = 0.0 # keystrokes detected since start (0.5 per click)
 typed = 0 # keys typed into the window since start
 
@@ -102,7 +102,7 @@ overruns = 0
 slowest = 0.0
 prev_x = None # last valid sample in ADC steps (causal sample-and-hold on glitches)
 
-# called once per sample from the Arduino
+# called one time per sample from the Arduino
 def callBack(data):
     global samples, overruns, slowest, ledCountdown, detected, prev_x
     start = time.perf_counter()
@@ -211,7 +211,7 @@ mw.show()
 pg.exec()
 for timer in (statusTimer, flashTimer, rawPlot.timer, filteredPlot.timer, envelopePlot.timer):
     timer.stop() # stop Qt timers before closing serial and entering plt.show()
-board.exit() # close the serial port
+board.exit() # close the port
 
 
 # --- SAVE AND PLOT THE RUN ---
