@@ -1,0 +1,235 @@
+{
+  "paths": {
+    "input_dir": "rawInputs",
+    "assets_dir": "assets",
+    "output_dir": "output",
+    "preview_filename": "preview.mp4",
+    "final_filename": "final_infomercial.mp4"
+  },
+  "USE_BLACK_OUTRO": false,
+  "clips": {
+    "scn1": {
+      "file": "scn1.MOV",
+      "start": 0.85,
+      "end": 6.55,
+      "eq_profile": "lounge",
+      "notes": "Cuts 'Action' (0.00-0.30s); phone toss + sigh -> line -> holds 0.6s deadpan stare after 'sensitive data?'"
+    },
+    "scn2": {
+      "file": "scn2.MOV",
+      "start": 0.50,
+      "end": 2.95,
+      "eq_profile": "lounge",
+      "notes": "Cuts 'Action' (0.00-0.18s); feet swing off table -> sit-up -> 'But what if...' -> holds scheming stare into slow fade to black"
+    },
+    "scn3": {
+      "file": "scn3.MOV",
+      "start": 1.05,
+      "end": 14.35,
+      "eq_profile": "typing",
+      "notes": "Cuts 'Go' (0.60-0.92s); slow typing with happy.mpeg -> abrupt cut on 'remember your quota' (6.25s raw) -> look-around -> pitched/sped-up happy.mpeg for fast ULTRA typing"
+    },
+    "scn4": {
+      "file": "scn4.MOV",
+      "start": 0.00,
+      "end": 8.15,
+      "freeze_timestamp": 8.15,
+      "eq_profile": "lounge",
+      "notes": "Full 0.6s readable MATLAB-ad hold -> zoom out -> line -> coffee sip -> mug clink (7.25s) -> settled smug boss smile freeze"
+    },
+    "endVoiceover": {
+      "file": "endVoiceover.MOV",
+      "start": 1.35,
+      "end": 10.60,
+      "eq_profile": "voiceover",
+      "notes": "0.23s pre-roll so 0.27s freeze/overlay dissolve lands cleanly right as 'Disclaimer' begins (1.58s raw); clean tail after 'today'"
+    }
+  },
+  "transitions": {
+    "intro_fade_in_sec": 0.20,
+    "scn1_fade_out_sec": 0.233,
+    "scn1_to_scn2_delay_sec": 0.40,
+    "scn2_fade_in_sec": 0.233,
+    "scn2_fade_out_sec": 0.85,
+    "scn2_to_scn3_delay_sec": 1.00,
+    "scn3_fade_in_sec": 0.85,
+    "scn2_to_scn3_xfade_type": "fade",
+    "scn2_to_scn3_xfade_sec": 0.0,
+    "scn3_to_scn4_xfade_sec": 0.30,
+    "scn4_to_outro_xfade_sec": 0.367,
+    "outro_fade_out_sec": 0.30
+  },
+  "video": {
+    "target_fps": 30,
+    "preview": {
+      "width": 1280,
+      "height": 720,
+      "crf": 26,
+      "preset": "veryfast"
+    },
+    "final": {
+      "crf": 16,
+      "preset": "slow"
+    }
+  },
+  "grade": {
+    "contrast": 1.13,
+    "brightness": -0.015,
+    "saturation": 0.84,
+    "gamma": 0.98,
+    "curves_master": "0/0 0.20/0.17 0.50/0.50 0.80/0.84 1/1",
+    "colorbalance": {
+      "rs": -0.02,
+      "gs": 0.0,
+      "bs": 0.025,
+      "rm": -0.01,
+      "gm": 0.0,
+      "bm": 0.01
+    }
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "bitrate": "192k",
+    "loudnorm": {
+      "target_i": -15.5,
+      "target_tp": -1.5,
+      "target_lra": 11.0
+    },
+    "vocal_eq_enabled": true,
+    "micro_fade_ms": 20,
+    "scene_music": {
+      "scn1": [],
+      "scn2": [],
+      "scn3": [
+        {
+          "enabled": true,
+          "file": "manual music/happy.mpeg",
+          "source_start_sec": 0.0,
+          "speed_pitch": 1.0,
+          "volume_db": -7.5,
+          "start_raw_sec": 1.05,
+          "end_raw_sec": 6.20,
+          "fade_in_sec": 0.80,
+          "fade_out_sec": 0.035
+        },
+        {
+          "enabled": true,
+          "file": "manual music/happy.mpeg",
+          "source_start_sec": 5.15,
+          "speed_pitch": 1.35,
+          "volume_db": -8.5,
+          "start_raw_sec": 8.35,
+          "fade_in_sec": 0.10,
+          "fade_out_sec": 0.15
+        }
+      ],
+      "scn4": [
+        {
+          "enabled": true,
+          "file": "music_scn4_smug.wav",
+          "volume_db": -19.0,
+          "fade_in_sec": 0.20,
+          "fade_out_sec": 0.20
+        }
+      ],
+      "endVoiceover": [
+        {
+          "enabled": true,
+          "file": "music_outro_cta.wav",
+          "volume_db": -18.0,
+          "fade_in_sec": 0.15,
+          "fade_out_sec": 0.30
+        }
+      ]
+    },
+    "ambience": {
+      "enabled": true,
+      "file": "office_ambience.wav",
+      "volume_db": -25.0,
+      "fade_in_sec": 0.25,
+      "fade_out_sec": 0.30
+    }
+  },
+  "subtitles": {
+    "enabled": true,
+    "font_name": "Arial",
+    "font_size": 52,
+    "margin_v": 58,
+    "outline": 3.5,
+    "shadow": 2.0,
+    "entries": [
+      {
+        "clip": "scn1",
+        "start_raw": 1.75,
+        "end_raw": 4.25,
+        "text": "Can't believe IT rejected my request for keyloggers again."
+      },
+      {
+        "clip": "scn1",
+        "start_raw": 4.88,
+        "end_raw": 6.10,
+        "text": "What even is sensitive data?"
+      },
+      {
+        "clip": "scn2",
+        "start_raw": 1.20,
+        "end_raw": 2.55,
+        "text": "But what if..."
+      },
+      {
+        "clip": "scn3",
+        "start_raw": 6.25,
+        "end_raw": 7.55,
+        "text": "Remember your quota."
+      },
+      {
+        "clip": "scn4",
+        "start_raw": 3.25,
+        "end_raw": 5.05,
+        "text": "I'm so glad I can surveil my employees now."
+      }
+    ]
+  },
+  "outro": {
+    "black_and_white": true,
+    "bw_brightness": 0.045,
+    "bw_contrast": 1.03,
+    "bw_gamma": 1.18,
+    "dim_alpha": 0.0,
+    "cta": {
+      "prefix": "CALL",
+      "phone": "1-800-IIR-FILTER",
+      "suffix": "TODAY",
+      "font_file": "C:/Windows/Fonts/impact.ttf",
+      "font_size": 92,
+      "text_color": "#FFFFFF",
+      "phone_color": "#FF2424",
+      "border_width": 5,
+      "border_color": "black",
+      "shadow_x": 4,
+      "shadow_y": 4,
+      "shadow_color": "black@0.88",
+      "y_expr": "h*0.14",
+      "y_expr_black": "(h-text_h)/2-30"
+    },
+    "fine_print": {
+      "enabled": true,
+      "lines": [
+        "Disclaimer: Desk bumps, special characters, and spacebar may cause overcounting.",
+        "We are not liable for employee revolts, you getting fired, or legal ramifications."
+      ],
+      "font_file": "C:/Windows/Fonts/arialbd.ttf",
+      "font_size": 25,
+      "font_color": "white",
+      "border_width": 2,
+      "border_color": "black@0.9",
+      "shadow_x": 1,
+      "shadow_y": 1,
+      "shadow_color": "black@0.8",
+      "line_spacing": 34,
+      "bottom_margin": 34,
+      "backdrop_alpha": 0.46
+    }
+  }
+}
