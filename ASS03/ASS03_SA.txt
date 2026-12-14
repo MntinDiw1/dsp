@@ -32,3 +32,9 @@ REPORT (Assignment3_Report.tex) & VIDEO
     Incomp      Demo video & Moodle wiki: upload YouTube clip(s), insert URL(s) in Task 1 & Task 4 \todo{}, and post link on Moodle wiki
     Incomp      Appendix A: fill in exact GenAI tool names, versions, and publishers in \todo{}
     Incomp      Final recompile: after code cleanup & stripping saveSVGPDF.py, re-run Report/reportCode.py (if any plotted values changed) and recompile Assignment3_Report.pdf
+
+
+
+
+
+BULLSHIT

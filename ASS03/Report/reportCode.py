@@ -216,7 +216,58 @@ for speed in SPEEDS:
         print(f"{speed}: {len(quiet) / FS:.1f} s quiet, spikes at codes {np.round(quiet[spikes]).tolist()}")
 
 
-# --- ZOOM: KEYSTROKES AT LOW AND HIGH SPEED (Figure 4) ---
+# --- ANALOGUE FRONT-END FREQUENCY RESPONSE (LTspice, Figure 2) ---
+# LTspice AC sweep exports: Freq.\t(gain_dB,phase_deg)
+def load_ltspice(path):
+    freq, mag = [], []
+    for line in path.read_text(encoding="latin-1").splitlines()[1:]:
+        if not line.strip():
+            continue
+        f, val = line.split("\t")
+        db = float(val.split("dB")[0].lstrip("("))
+        freq.append(float(f))
+        mag.append(10 ** (db / 20)) # dB -> linear voltage gain |A|
+    return np.array(freq), np.array(mag)
+
+ltspice_dir = CODE_DIR / "Cirucit" / "LTSpice Data"
+f_piezo, a_piezo = load_ltspice(ltspice_dir / "Piezo response.txt")
+f_lpf, a_lpf = load_ltspice(ltspice_dir / "LPF.txt")
+assert np.allclose(f_piezo, f_lpf), "LTspice frequency grids do not match"
+a_overall = a_piezo * a_lpf # MCP6271 buffer isolates the two stages: A_overall = A_piezo * A_LPF
+
+fc_piezo = float(10 ** np.interp(1 / np.sqrt(2), a_piezo, np.log10(f_piezo)))
+fc_lpf = float(10 ** np.interp(1 / np.sqrt(2), a_lpf[::-1], np.log10(f_lpf[::-1])))
+a_150, a_400, a_nyq = [float(np.interp(f, f_piezo, a_overall)) for f in (150.0, 400.0, FS / 2)]
+print(f"\nAnalogue front end (LTspice): piezo HPF fc = {fc_piezo:.2f} Hz, LPF fc = {fc_lpf:.1f} Hz, "
+      f"combined |A| = {a_150:.3f} ({20 * np.log10(a_150):.2f} dB) at 150 Hz, "
+      f"{a_400:.3f} ({20 * np.log10(a_400):.2f} dB) at 400 Hz, "
+      f"{a_nyq:.3f} ({20 * np.log10(a_nyq):.2f} dB) at Nyquist ({FS / 2:.1f} Hz)")
+
+fig, ax = plt.subplots(figsize=(7, 3.6), layout="constrained")
+ymin, ymax = 0.01, 1.5
+ax.loglog(f_piezo, a_piezo, color="tab:blue", linestyle="--", linewidth=1.4,
+          label=f"Piezo high-pass ($|A_{{\\mathrm{{piezo}}}}|$, $f_c \\approx {fc_piezo:.1f}$ Hz)", zorder=4)
+ax.loglog(f_lpf, a_lpf, color="tab:orange", linestyle="-.", linewidth=1.4,
+          label=f"RC anti-alias LPF ($|A_{{\\mathrm{{LPF}}}}|$, $f_c \\approx {fc_lpf:.1f}$ Hz)", zorder=5)
+ax.loglog(f_piezo, a_overall, color="black", linewidth=2.3, alpha=0.85,
+          label=r"Combined ($|A_{\mathrm{overall}}| = |A_{\mathrm{piezo}}| \cdot |A_{\mathrm{LPF}}|$)", zorder=3)
+ax.axhline(1 / np.sqrt(2), color="0.45", linestyle=":", linewidth=0.9, zorder=2)
+ax.text(0.115, 0.93 / np.sqrt(2), r"$-3$ dB ($1/\sqrt{2} \approx 0.707$)", fontsize=7.5, color="0.35", va="top")
+
+ax.set_xlim(f_piezo[0], f_piezo[-1])
+ax.set_ylim(ymin, ymax)
+ax.grid(True, which="major", alpha=0.4)
+ax.grid(True, which="minor", alpha=0.18, linestyle=":")
+ax.set_title("Analogue front-end frequency response (LTspice AC sweep)")
+ax.set_xlabel("Frequency (Hz)")
+ax.set_ylabel(r"Magnitude gain $|A|$")
+ax.legend(loc="lower right", framealpha=0.94)
+
+save(fig, "t1_frontend")
+plt.close(fig)
+
+
+# --- ZOOM: KEYSTROKES AT LOW AND HIGH SPEED (Figure 5) ---
 fig, axes = plt.subplots(3, 2, sharex="col", figsize=(7, 5.4), layout="constrained")
 for col, (name, title, t0, t1) in enumerate([("good_test_slow", "Slow typing (good_test_slow, 29 WPM)", 6.95, 8.05),
                                              ("ramp_test", "Fast typing (ramp_test, about 110 WPM)", 30.1, 31.3)]):

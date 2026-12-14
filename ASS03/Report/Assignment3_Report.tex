@@ -99,9 +99,14 @@ A twisted pair connects the disc to the front end in Figure~\ref{fig:t1_circuit}
   This lies above Nyquist ($f_s/2 \approx \SI{502}{\hertz}$), where the filter still passes $1/\sqrt{1+(502/530)^2} \approx 0.73$ of the amplitude, so it weakens content above Nyquist rather than removing it (Section~\ref{sec:critical}).
 \end{itemize}
 
+Figure~\ref{fig:t1_frontend} plots the simulated LTspice AC frequency responses of the two stages and their cascade on log--log axes.
+Because the \texttt{MCP6271} voltage follower isolates the high-impedance piezo node from the RC stage without loading, the overall transfer function is simply the product of the two responses, $A_{\text{overall}} = A_{\text{piezo}} \cdot A_{\text{LPF}}$.
+Using a representative disc capacitance of $C_p = \SI{100}{\nano\farad}$ in LTspice gives a high-pass corner at $f_c \approx \SI{3.7}{\hertz}$, while the \SI{300}{\ohm}--\SI{1}{\micro\farad} low-pass rolls off at $f_c \approx \SI{530.5}{\hertz}$.
+Across our \rng{150}{400}\,\si{\hertz} digital band-pass region the combined analogue gain stays between 0.96 (\SI{-0.34}{\decibel}) and 0.80 (\SI{-1.96}{\decibel}), confirming that the front end passes the keystroke band cleanly while offering only modest attenuation (0.73, or \SI{-2.78}{\decibel}) at Nyquist ($f_s/2 \approx \SI{502}{\hertz}$).
+
 \begin{figure}[H]
   \centering
-  \resizebox{\textwidth}{!}{%
+  \resizebox{0.92\textwidth}{!}{%
   \begin{tikzpicture}[
       line cap=round, line join=round, thick,
       lbl/.style={font=\small, align=right},
@@ -192,6 +197,13 @@ A twisted pair connects the disc to the front end in Figure~\ref{fig:t1_circuit}
   \end{tikzpicture}}
   \caption{Analogue front end: piezo disc (\texttt{MK1}), bias divider (\texttt{R1}, \texttt{R2}), \SI{5.1}{\volt} Zener clamp (\texttt{D1}), \texttt{MCP6271} voltage follower (\texttt{U1}) and RC anti-alias filter (\texttt{R3}, \texttt{C1}) feeding Arduino pin \texttt{A0}.}
   \label{fig:t1_circuit}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{t1_frontend.pdf}
+  \caption{Simulated LTspice frequency response of the analogue front end on log--log axes: piezo high-pass ($|A_{\text{piezo}}|$, $C_p = \SI{100}{\nano\farad}$ with $R_1 \parallel R_2 \approx \SI{429}{\kilo\ohm}$, $f_c \approx \SI{3.7}{\hertz}$), RC anti-alias low-pass ($|A_{\text{LPF}}|$, \SI{300}{\ohm} and \SI{1}{\micro\farad}, $f_c \approx \SI{530.5}{\hertz}$), and the combined buffered response ($|A_{\text{overall}}| = |A_{\text{piezo}}| \cdot |A_{\text{LPF}}|$).}
+  \label{fig:t1_frontend}
 \end{figure}
 
 \begin{figure}[H]
@@ -628,7 +640,7 @@ As an exact keystroke counter it is weaker than we hoped: on data it was not tun
   \item \emph{Knocks on the desk.} The foam feet and the band-pass reject light handling, but a firm knock still counts as a click (6 false clicks on the noisy takes). A second piezo on the desk as a noise reference, with an adaptive (LMS) filter or simply ignoring events that both sensors pick up, would help.
   \item \emph{Gross speed only.} We count keystrokes, not text, so Backspace, Shift and corrections all count.
   \item \emph{Lag against ripple.} The \SI{0.15}{\hertz} rate filter needs about \SI{2.4}{\second} to get 90\% of the way to a new speed, so short bursts never reach their real level (Table~\ref{tab:cutoffs} shows the trade-off).
-  \item \emph{Front end.} The first-order RC filter only weakens content above Nyquist (it still passes 0.73 of the amplitude at \SI{502}{\hertz}), so sharp hits partly alias into our band; a steeper filter would fix this. The \SI{1.5}{\volt} reference gives fine steps but little headroom around the \SI{0.69}{\volt} bias, so the hardest keys clip (22 samples at 1023 in the live run). The Zener only clamps at \SI{5.1}{\volt}: it protects the op-amp and does nothing against this clipping. A clipped burst still crosses the threshold, so we do not expect clipping to cost clicks.
+  \item \emph{Front end.} The first-order RC filter only weakens content above Nyquist (it still passes 0.73 of the amplitude at \SI{502}{\hertz}, Figure~\ref{fig:t1_frontend}), so sharp hits partly alias into our band; a steeper filter would fix this. The \SI{1.5}{\volt} reference gives fine steps but little headroom around the \SI{0.69}{\volt} bias, so the hardest keys clip (22 samples at 1023 in the live run). The Zener only clamps at \SI{5.1}{\volt}: it protects the op-amp and does nothing against this clipping. A clipped burst still crosses the threshold, so we do not expect clipping to cost clicks.
   \item \emph{Glitches.} We never found what causes the jumps to code 512. The guard hides them, but the cause may still be there.
 \end{itemize}
 
