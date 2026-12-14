@@ -8,19 +8,11 @@
 
 --- VIDEO IDEAS ---
 Infomercial (definitely — Better Call Saul / 90s–2000s style):
-- Cold open: "Want to surveil your employees? IT banned keyloggers? Working with sensitive data? You need..."
-  1. Evil Inc. Co. Pvt. Ltd. tracking productivity
-  2. Detecting when actual people write code instead of prompting LLMs ("WE ARE AN AI-FIRST ORG!!")
-  3. Something boring like RSI monitoring
-- Quick tour of the actual hardware (keyboard, foam feet, piezo disc, breadboard front-end, Nano Every)
-- Live real-time demo (slow -> normal -> fast -> ultra, pin-13 LED, callback timing bar)
-
-- Disclaimer: desk bumps, special characters, and spacebar may cause overcounting.  
-
-We are not liable for employee revolts, you getting fired, or legal ramifications. 
-
-
-Call 1-800-IIR-FILTER today."
+- open: 'boss' syas "i cant belive i cant servail my employees; what even is sensitive data" (scn1.mov) (storyboard 1)
+- transition "what if" (scn2.mov) (storyboard 2)
+- main: looking at an 'employee' using the project typing slow (storyboard 3); 'boss' says from out of scene "remember your quota" 'employee' looks around for a sec and starts typing faster (storyboard 4) (scn3.mov)
+- 'boss' sitting on a chair saying "(zoom out from the magazine he is reading with a matlab ad because our lecturer hates matlab - inside joke) im so glad i can survail my empoyees (sips coffee)" (storyboard5/start of 6) (scn4.mov)
+- frezeframe (or cut to static black background) and basic text on screen (call 1-800-IIR-FILTER today) "(fast speach) Disclaimer: desk bumps, special characters, and spacebar may cause overcounting. We are not liable for employee revolts, you getting fired, or legal ramifications. (normal speach) Call 1-800-IIR-FILTER today." (endVoiceover.mov)
 
 
 --- ACTIVE TDL (Updated 13/12/2026 after codebase & report audit) ---
