@@ -27,13 +27,13 @@ delay = [0, 0, 1, 1, 0, 0] # only b2: y[n] = x[n-2]
 biquad_scaled = [1.0, -1.0, 0.5, 2.0, -1.6, 1.0] # general section with b2 != 0 and a0 = 2.0 != 1
 biquad_unit = [0.5, -0.5, 0.25, 1.0, -0.8, 0.5] # same section normalised by a0
 
-N = 1000 # long enough for the impulse responses to die out (pole radius 0.97)
+N = 1000 # long enough for the impulse responses to fade to zero
 impulse = np.zeros(N)
 impulse[0] = 1
 n = np.arange(N)
-w = np.arange(0.01, np.pi, 0.01) # from just above DC: the resonator's zero at DC would be -inf dB
+w = np.arange(0.01, np.pi, 0.01)
 z = np.exp(1j*w)
-h_expected = [1, -1 - a1, a1**2 - a2 + a1] # first 3 samples by hand from the difference equation
+h_expected = [1, -1 - a1, a1**2 - a2 + a1] # from difference equation
 H = (b0 + b1*z**-1)/(1 + a1*z**-1 + a2*z**-2) # resonator
 H_first_order = 0.1/(1 - 0.9*z**-1)
 
@@ -56,7 +56,6 @@ print("unit tests passed")
 
 
 # --- PLOTS ---
-# only when running this file
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
     fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), constrained_layout=True)
