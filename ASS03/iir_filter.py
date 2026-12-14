@@ -1,10 +1,10 @@
-# Task 2 - IIR filter: a chain of 2nd order sections, one sample in, one sample out
-# Direct form II - two accumulators share one delay line, so floating point only
+# Task 2 - IIR filter (a chain of 2nd order sections, one in, one out)
+# Direct form II (two accumulators share one delay line [floating point only])
 
 # 2nd order: b = [b0, b1, b2], a = [a0, a1, a2] (normalised by a0)
-# 1st order: b2 = a2 = 0, so the 2nd delay line is unused
+# 1st order: b2 = a2 = 0  (2nd delay line is unused)
 
-# 2nd order section: any response (low, high, band-pass, notch) set by b and a
+# 2nd order section
 class IIR2filter:
     def __init__(self, b, a):
         a0 = float(a[0])
@@ -21,7 +21,7 @@ class IIR2filter:
         return acc_output
 
 
-# chain of 2nd order sections: one row [b0, b1, b2, a0, a1, a2] per section.
+# chain of 2nd order sections with one row [b0, b1, b2, a0, a1, a2] per section.
 class IIRfilter:
     def __init__(self, sos):
         self.sections = [IIR2filter(row[:3], row[3:]) for row in sos]

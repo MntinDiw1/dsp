@@ -618,15 +618,19 @@ Our design has some inherent limitations:
 
 \section{Acknowledgement of GenAI Use}
 % =====================================================
-\textbf{Tools:}
-\todo{Tool names, versions and publishers.}\\
+\textbf{Tools:} Claude Opus 5.5 (Anthropic); Gemini 4 Neon (Google).\\
 \textbf{How we used them:}
-(1) \texttt{record.py}: suggestions for its overall structure, turning off matplotlib's keyboard shortcuts while typing, saving a space as \texttt{space} in the key log, and recording the key presses;
-(2) \texttt{iir\_filter.py}: building the chain of 2nd-order sections from the SOS rows (\texttt{row[:3]}, \texttt{row[3:]});
-(3) \texttt{benchmark.py}: the plotting and the comparison of the approaches;
-(4) \texttt{typing\_monitor.py}: adapting Dr~Porr's \texttt{pyFirmata2} example \nolinkurl{realtime_1kHz_scope.py} to our signals;
-(5) plotting code in \texttt{filter\_design.py}, \texttt{typing\_speed.py}, \texttt{glitch\_test.py} and the scripts that produce this report's figures and tables, debugging and code review;
-(6) drafting, editing and typesetting this report.\\
+\begin{itemize}
+  \item \texttt{record.py}: turning off matplotlib's keyboard shortcuts while typing and recording the key presses.
+  \item \texttt{filter\_design.py}: created a high-level framework and guided us on how to implement it.
+  \item \texttt{benchmark.py}: assisted with the comparison of the approaches.
+  \item \texttt{typing\_monitor.py}: adapting the \texttt{pyFirmata2} example \nolinkurl{realtime_1kHz_scope.py} to our signals.
+  \item \texttt{glitch\_test.py}: generated to help debug the ADC glitches.
+  \item Debugging code syntax and logic, suggesting optimisation techniques and creating detailed plots.
+  \item Report: the scripts that produce the figures and tables, building the \LaTeX{} framework, formatting, and checking the report against our codebase for inconsistencies.
+  \item Generating code comments, such as the descriptors at the top of each file.
+\end{itemize}
+We also used AI as a learning tool, to explain how to implement specific concepts and ideas in Python.\\
 \textbf{Our own work:}
 We chose the application, designed and built the sensor mount, the foam isolation and the front end, and added the reference line to \texttt{StandardFirmata}.
 We recorded all the data, chose the filters and the detector, tuned them by hand, and designed the unit tests.

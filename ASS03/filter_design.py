@@ -8,32 +8,32 @@ from iir_filter import IIRfilter
 
 
 # --- FILTER DESIGN ---
-FS = 1004.5 # measured sampling rate (Hz), StandardFirmata (good_test recordings: 1003.8 to 1004.7)
+FS = 1004.5 # measured sampling rate (Hz), (good_test recordings: 1003.8 to 1004.7)
 
-# 1st-order low-pass (matched z-transform): s = -2 pi fc -> z = exp(-2 pi fc / fs), unity DC gain
+# 1st-order low-pass (matched z-transform)
 def lowpass(fc):
     a = float(np.exp(-2 * np.pi * fc / FS))
     return [[1.0 - a, 0.0, 0.0, 1.0, -a, 0.0]] # b2 = a2 = 0
 
-# band-pass: removes DC, drift, 40 Hz desk ringing (-54 dB) and 50 Hz mains (-46 dB), keeps the keystroke clicks
+# band-pass (removes DC, drift, 40 Hz desk ringing and 50 Hz mains hum)
 LOW, HIGH = 150, 400 # Hz
 SOS = signal.butter(4, [LOW, HIGH], "bandpass", fs=FS, output="sos") # 8th order = 4 sections
 
-# leaky integrator (envelope): smooths |band-pass| into a positive bump per click
+# leaky integrator (envelope). Smooths |band-pass| into a positive bump for each keystroke
 ENV_FC = 12.0 # Hz (time constant ~13.3 ms)
 ENV_SOS = lowpass(ENV_FC)
 
-# rate low-pass: smooths the clicks into a typing speed (WPM)
-RATE_FC = 0.15 # Hz (time constant ~1.06 s)
+# rate low-pass (smooths the clicks into typing speed (WPM))
+RATE_FC = 0.15 # Hz
 RATE_SOS = lowpass(RATE_FC)
 
 
 # --- LOAD & SPECTRA ---
 BASE_DIR = Path(__file__).resolve().parent
-RECORDINGS = ["slow", "medium", "fast", "ultra"] # data/recordings/good_test_<speed>.tsv
+RECORDINGS = ["slow", "medium", "fast", "ultra"]
 L = 256 # samples per window (~0.25 s)
 
-# load data/recordings/<name>.tsv (made by record.py): samples in ADC steps, measured fs, sample index of each logged key
+# load data from record.py
 def load(name):
     path = BASE_DIR / "data" / "recordings" / f"{name}.tsv"
     with open(path) as f:
@@ -42,23 +42,22 @@ def load(name):
     keys = np.array([int(line.split("\t")[0]) for line in header[2:]])
 
     x = np.loadtxt(path) * 1023.0
-    # serial glitches (above full scale, or a sudden jump to code 512): hold the previous sample
+    # serial glitches (above full scale, or a single sample jump to code 512) and duplicate the previous sample
     bad = (x > 1023.0) | ((np.round(x) == 512) & (np.abs(np.diff(x, prepend=x[0])) > 20))
     for i in np.flatnonzero(bad):
         if i > 0:
             x[i] = x[i - 1]
     return x, fs, keys
 
-# power spectrum averaged over windows in dBFS (0 dB = full-scale sine, amplitude 1023/2)
-# offline analysis only, never in the real-time callback
+# power spectrum averaged over windows
 def spectrum_dbfs(windows):
     window = np.hanning(L)
-    scale = np.full(L // 2 + 1, 2.0 / np.sum(window)) # one-sided amplitude: double interior bins, not DC or Nyquist
+    scale = np.full(L // 2 + 1, 2.0 / np.sum(window)) # one-sided amplitude
     scale[0] = scale[-1] = 1.0 / np.sum(window)
     amp = [np.abs(np.fft.rfft(w * window)) * scale for w in windows]
     return 10 * np.log10(np.mean(np.square(amp), axis=0) / (1023 / 2) ** 2)
 
-# envelope click peak heights after the start-up transient (offline calibration of the threshold, never in the callback)
+# envelope click peak heights after the start-up transient
 def click_peaks(env, fs=FS):
     e = np.asarray(env)[int(0.15 * fs):]
     peaks, _ = signal.find_peaks(e, prominence=3.0, distance=int(0.03 * fs))
@@ -75,7 +74,7 @@ if __name__ == "__main__":
     for ax, speed in zip(axes, RECORDINGS):
         x, fs, keys = load(f"good_test_{speed}")
 
-        # raw x (with DC) one sample at a time through our IIR class, as in real time
+        # raw x through the IIR class (like in real time)
         bp = IIRfilter(SOS)
         env_filter = IIRfilter(ENV_SOS)
         y = []
@@ -89,7 +88,7 @@ if __name__ == "__main__":
         all_peaks.extend(peaks)
         print(f"{speed}: {len(peaks)} envelope peaks, mean peak {np.mean(peaks):.2f} ADC steps")
 
-        x0 = x - np.mean(x) # remove DC only for plotting the raw trace and offline FFT spectra
+        x0 = x - np.mean(x) # remove DC for plotting the raw trace and recorded FFT spectra
         t = np.arange(len(x)) / fs
         ax.plot(t, x0, linewidth=0.4, alpha=0.45, label="raw (DC removed)")
         ax.plot(t, y, linewidth=0.5, label=f"band-pass {LOW}-{HIGH} Hz")
@@ -118,7 +117,7 @@ if __name__ == "__main__":
         ax.plot(f_bp, 20 * np.log10(np.abs(H_bp)), "k:", label="band-pass gain (dB)")
         ax.set_ylim(-95, 5)
         ax.set_ylabel("Level (dBFS), gain (dB)")
-    ax_key.legend(loc="lower center", ncol=5) # one legend, in the empty space below the keystroke spectra
+    ax_key.legend(loc="lower center", ncol=5)
     ax_quiet.set_xlabel("Frequency (Hz)")
 
     mean_peak = float(np.mean(all_peaks))
