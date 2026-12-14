@@ -68,8 +68,8 @@ def click_peaks(env, fs=FS):
 # --- PLOTS ---
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
-    fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
+    fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), constrained_layout=True)
+    fig_spectra, (ax_key, ax_quiet) = plt.subplots(2, 1, sharex=True, sharey=True, figsize=(12, 8), constrained_layout=True)
 
     all_peaks = []
     for ax, speed in zip(axes, RECORDINGS):

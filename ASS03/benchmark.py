@@ -8,14 +8,14 @@ from filter_design import SOS # our band-pass: 4 sections
 
 
 # --- CODING APPROACHES ---
-# DF II, our class without float(): coefficients stay numpy scalars
+# DF II our class without float() as numpy scalars
 class IIR2filterNumpy(IIR2filter):
     def __init__(self, b, a):
         super().__init__(b, a)
         self.b0, self.b1, self.b2 = b[0], b[1], b[2]
         self.a1, self.a2 = a[1], a[2]
 
-# DF II as in the lecture notes: coefficient arrays indexed every sample
+# DF II in the lecture notes as coefficient arrays indexed every sample
 class IIR2filterIndexed:
     def __init__(self, b, a):
         self.numerator = b
@@ -30,12 +30,12 @@ class IIR2filterIndexed:
         self.buffer1 = acc_input
         return acc_output
 
-# the same with python float lists: indexing a numpy array returns numpy scalars, a list returns floats
+# the same with python float lists  indexing a numpy array returns numpy scalars, a list returns floats
 class IIR2filterIndexedList(IIR2filterIndexed):
     def __init__(self, b, a):
         super().__init__(b.tolist(), a.tolist())
 
-# DF I: one accumulator, two delay lines (input and output)
+# DF I: one accumulator two delay lines
 class IIR2filterDF1:
     def __init__(self, b, a):
         self.b0, self.b1, self.b2 = float(b[0]), float(b[1]), float(b[2])
@@ -50,9 +50,9 @@ class IIR2filterDF1:
         self.y1 = acc
         return acc
 
-# DF I, fixed point (notes): coefficients scaled up by 2^W, integer accumulator shifted back by W bits
-W = 14 # largest coefficient magnitude is 2 (notes: 1.9 -> 2^14); python ints never overflow
-HALF = 2**(W-1) # added before the shift: rounds instead of truncating (truncation always rounds down: an offset)
+# DF I, fixed point with coefficients scaled up by 2^W, integer accumulator shifted back by W bits
+W = 14 # largest coefficient magnitude is 2
+HALF = 2**(W-1) # added before the shift: rounds instead of truncating
 class IIR2filterInt:
     def __init__(self, b, a):
         self.b0, self.b1, self.b2 = round(b[0] * 2**W), round(b[1] * 2**W), round(b[2] * 2**W)
@@ -61,8 +61,8 @@ class IIR2filterInt:
 
     def dofilter(self, x):
         acc = x * self.b0 + self.x1 * self.b1 + self.x2 * self.b2 - self.y1 * self.a1 - self.y2 * self.a2
-        y = (acc + HALF) >> W # back to the input's scale, rounded
-        self.x2 = self.x1 # shift both delay lines
+        y = (acc + HALF) >> W # back to the input scale, rounded
+        self.x2 = self.x1 # shift delay lines
         self.x1 = x
         self.y2 = self.y1
         self.y1 = y
@@ -103,7 +103,7 @@ for name, section_class in approaches.items():
 
 
 # --- PLOT ---
-fig, ax = plt.subplots(figsize=(8, 4.0), layout="constrained")
+fig, ax = plt.subplots(figsize=(8, 4.0), constrained_layout=True)
 bars = ax.barh(list(approaches), times)
 ax.invert_yaxis()
 ax.set_xlim(0, max(times) * 1.18)

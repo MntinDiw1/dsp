@@ -48,7 +48,7 @@ files = sorted(RUNS.glob("*.tsv"))
 if not files:
     sys.exit("No runs yet: python glitch_test.py <power condition>, e.g. usb or psu")
 
-fig, axes = plt.subplots(len(files), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained", squeeze=False)
+fig, axes = plt.subplots(len(files), 1, sharex=True, sharey=True, figsize=(12, 8), constrained_layout=True, squeeze=False)
 for ax, path in zip(axes[:, 0], files):
     x = np.loadtxt(path) * 1023 # ADC steps
     g = glitches(x)

@@ -1,12 +1,13 @@
 # Task 3/4 - real-time typing monitor: raw, band-pass, leaky envelope + static threshold, WPM level, callback timing
 # based on Bernd's pyFirmata2 example realtime_1kHz_scope.py (pyqtgraph)
+# plots the saved run after the window closes
 
-import test_iir # unit tests run first: a failing test stops the program here
+import test_iir # unit tests run first
 import sys
 import time
 from collections import deque
 import numpy as np
-import matplotlib.pyplot as plt # plots the saved run after the window closes
+import matplotlib.pyplot as plt 
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 from pyfirmata2 import Arduino
@@ -15,10 +16,10 @@ from typing_speed import TypingSpeed, THRESHOLD, level, plot_run
 
 
 PORT = Arduino.AUTODETECT
-samplingRate = 1000 # requested (Hz); the board delivers FS (~1004.5 Hz)
+samplingRate = 1000 # requested (Hz)
 N_PLOT = 2000 # samples on screen (~2 s)
 T_AXIS = np.arange(N_PLOT) / FS # time axis of the plots (s)
-T_SAMPLE = 1.0 / FS # sampling interval (s): time budget of one callback
+T_SAMPLE = 1.0 / FS # sampling interval (s)
 
 
 # --- PLOTS ---
@@ -30,10 +31,10 @@ class QtPanningPlot:
         self.pw.setYRange(*yrange)
         self.pw.setXRange(0, N_PLOT / FS)
         self.curves = [self.pw.plot(pen=pen) for pen in pens]
-        self.buffers = [deque(maxlen=N_PLOT) for _ in pens] # O(1) append
+        self.buffers = [deque(maxlen=N_PLOT) for _ in pens]
         self.timer = QtCore.QTimer()
         self.timer.timeout.connect(self.update)
-        self.timer.start(100) # redraw every 100 ms outside callback
+        self.timer.start(100) # redraw every 100 
 
     def update(self):
         for curve, buf in zip(self.curves, self.buffers):
@@ -46,7 +47,7 @@ class QtPanningPlot:
             buf.append(v)
 
 
-# counts the keys typed into this window (the auto-repeat of a held key is ignored)
+# counts the keys typed into this window with autorepeat of a held key ignored
 class MonitorWindow(QtWidgets.QMainWindow):
     def keyPressEvent(self, event):
         global typed
@@ -90,7 +91,7 @@ envelopePlot.pw.addItem(pg.InfiniteLine(THRESHOLD, angle=0, pen=pg.mkPen("r", wi
 
 # --- CALLBACK ---
 monitor = TypingSpeed()
-LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click (~150 ms)
+LED_TIME = int(0.15 * FS) # samples the on-board LED stays on after a click
 ledCountdown = 0
 session = [] # raw, band-pass, envelope, click, WPM
 detected = 0.0 # keystrokes detected since start (0.5 per click)
@@ -100,7 +101,7 @@ typed = 0 # keys typed into the window since start
 samples = 0
 overruns = 0
 slowest = 0.0
-prev_x = None # last valid sample in ADC steps (causal sample-and-hold on glitches)
+prev_x = None # last valid sample in ADC steps with sample+hold on glitches
 
 # called one time per sample from the Arduino
 def callBack(data):
@@ -108,7 +109,7 @@ def callBack(data):
     start = time.perf_counter()
     samples += 1
     x = data * 1023.0 # ADC steps
-    if data > 1.0 or (round(x) == 512 and prev_x is not None and abs(x - prev_x) > 20): # serial glitches: hold last valid sample
+    if data > 1.0 or (round(x) == 512 and prev_x is not None and abs(x - prev_x) > 20): # serial glitches holds last valid sample
         if prev_x is None:
             return
         x = prev_x
@@ -139,14 +140,14 @@ def callBack(data):
 
 
 # --- STATUS ---
-# every 0.5 s, outside the callback: typing speed level, score, sampling rate, backlog and warnings
-# fs counts the samples that arrived (processed + waiting in the serial buffer): a slow callback shows as overruns and backlog
+# typing speed level, score, sampling rate, backlog and warnings every 0.5 s
+# fs counts the samples that arrived 
 def updateStatus():
     global overruns, slowest, last, lastArrived
     if not board.sp or not board.sp.is_open:
         return
     try:
-        queued = board.sp.in_waiting // 3 # 3 bytes per Firmata analog sample
+        queued = board.sp.in_waiting // 3 
     except OSError:
         statusLabel.setText("WARNING: serial connection lost.")
         statusLabel.setStyleSheet("color: red")
@@ -162,7 +163,7 @@ def updateStatus():
     warning = ""
     if overruns:
         warning += f" WARNING: {overruns} callbacks slower than the sampling interval."
-    if lastArrived and abs(fs - FS) > 0.05 * FS: # allow small USB packet jitter over 0.5 s (skip first startup tick)
+    if lastArrived and abs(fs - FS) > 0.05 * FS: # allow small USB packet jitter over 0.5 s (skip startup tick)
         warning += f" WARNING: sampling rate is more than 5% off the {FS} Hz the filters were designed for."
     if queued > 0.1 * FS: # >0.1 s waiting in serial buffer
         warning += f" WARNING: processing is falling behind ({queued} samples waiting)."
@@ -175,7 +176,7 @@ def updateStatus():
     overruns, slowest, last, lastArrived = 0, 0.0, now, arrived
 
 
-# every 50 ms: one flash per detected keystroke (at the first of its two clicks), queued so none is skipped
+# every 50 ms
 def updateFlash():
     global flashed, flashOn
     if flashOn:
@@ -192,8 +193,8 @@ try:
     board = Arduino(PORT)
 except Exception as error: # no board found or the port is busy
     sys.unraisablehook = lambda unraisable: None # pyfirmata2 fails again when it deletes the board that never connected
-    sys.exit(f"Arduino not found ({error}): the live monitor needs the board with cpp/StandardFirmata")
-led = board.digital[13] # on-board LED (LED_BUILTIN on the Nano Every)
+    sys.exit(f"Arduino not found ({error}): the live monitor needs the board with StandardFirmata")
+led = board.digital[13] # on-board LED
 board.samplingOn(1000 // samplingRate)
 board.analog[0].register_callback(callBack)
 board.analog[0].enable_reporting()
@@ -202,7 +203,7 @@ last, lastArrived = time.perf_counter(), 0
 statusTimer = QtCore.QTimer()
 statusTimer.timeout.connect(updateStatus)
 statusTimer.start(500)
-flashed, flashOn = 0, False # keystrokes shown by the green circle, circle lit
+flashed, flashOn = 0, False # keystrokes shown by the green circle
 flashTimer = QtCore.QTimer()
 flashTimer.timeout.connect(updateFlash)
 flashTimer.start(50)
@@ -210,8 +211,8 @@ flashTimer.start(50)
 mw.show()
 pg.exec()
 for timer in (statusTimer, flashTimer, rawPlot.timer, filteredPlot.timer, envelopePlot.timer):
-    timer.stop() # stop Qt timers before closing serial and entering plt.show()
-board.exit() # close the port
+    timer.stop() # stop Qt timers before closing serial
+board.exit() # close port
 
 
 # --- SAVE AND PLOT THE RUN ---

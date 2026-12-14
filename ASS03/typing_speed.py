@@ -1,16 +1,16 @@
 # Task 4 - real-time keystroke detector and typing speed (one sample at a time through our IIR filters)
 # typing_monitor.py runs this live; run this file to replay the recordings through the same code
 
-import test_iir # unit tests run first: a failing test stops the program here
+import test_iir # unit tests run first
 import numpy as np
 from iir_filter import IIRfilter
 from filter_design import FS, LOW, HIGH, SOS, ENV_FC, ENV_SOS, RATE_SOS, RECORDINGS, load
 
 
 # --- DETECTOR PARAMETERS ---
-THRESHOLD = 11.4 # ADC steps: half the mean envelope click peak of the good_test recordings (22.71, filter_design.py)
-STARTUP = int(0.15 * FS) # samples: ignore the start-up transient of the filters
-WPM_SCALE = FS * 12 # keystrokes per sample -> WPM: x 60 s / 5 keystrokes per word
+THRESHOLD = 11.4 # ADC steps
+STARTUP = int(0.15 * FS) # ignore the start-up transient of the filters
+WPM_SCALE = FS * 12 # keystrokes per sample WPM x 60 s / 5 keystrokes per word
 LEVELS = [(80, "ultra"), (60, "fast"), (40, "normal"), (0, "slow")] # (lowest WPM, level)
 
 
@@ -22,14 +22,14 @@ def level(wpm):
 
 
 # --- DETECTOR ---
-# band-pass -> |.| -> leaky integrator (envelope) -> static rising-edge threshold -> rate low-pass
+# filter chain
 class TypingSpeed:
     def __init__(self, threshold=THRESHOLD):
         self.bandpass = IIRfilter(SOS)
         self.envelope = IIRfilter(ENV_SOS)
         self.rate = IIRfilter(RATE_SOS)
         self.threshold = threshold
-        self.above = False # True while envelope stays above threshold (one click per rising edge)
+        self.above = False # True while envelope stays above threshold
         self.startup = STARTUP
         self.wpm = 0.0
 
@@ -43,7 +43,7 @@ class TypingSpeed:
             self.startup -= 1
         elif env > self.threshold:
             if not self.above:
-                click = 0.5 # our recordings give about two clicks per key (most likely down and up)
+                click = 0.5 # two clicks per key
                 self.above = True
         else:
             self.above = False
@@ -59,7 +59,7 @@ def plot_run(out, name, typed=None):
     import matplotlib.pyplot as plt
     t = np.arange(len(out)) / FS
     clicks = t[out[:, 3] > 0]
-    fig, (ax_raw, ax_env, ax_wpm) = plt.subplots(3, 1, sharex=True, figsize=(12, 8), layout="constrained")
+    fig, (ax_raw, ax_env, ax_wpm) = plt.subplots(3, 1, sharex=True, figsize=(12, 8), constrained_layout=True)
 
     ax_raw.plot(t, out[:, 0], linewidth=0.5)
     ax_raw.set_title(f"{name}: raw")
@@ -91,8 +91,8 @@ def plot_run(out, name, typed=None):
 # --- REPLAY THE RECORDINGS ---
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), layout="constrained")
-    fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), layout="constrained")
+    fig, axes = plt.subplots(len(RECORDINGS), 1, sharex=True, sharey=True, figsize=(12, 8), constrained_layout=True)
+    fig_wpm, ax_wpm = plt.subplots(figsize=(12, 5), constrained_layout=True)
 
     for ax, speed in zip(axes, RECORDINGS):
         x, fs, keys = load(f"good_test_{speed}")

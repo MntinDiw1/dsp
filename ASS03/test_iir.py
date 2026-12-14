@@ -59,7 +59,7 @@ print("unit tests passed")
 # only when running this file
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
-    fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), layout="constrained")
+    fig, (ax_time, ax_freq, ax_phase) = plt.subplots(3, 1, figsize=(10, 10), constrained_layout=True)
 
     ax_time.plot(h[:100], label="resonator")
     ax_time.plot(h_chain[:100], label="resonator + 1st order")
