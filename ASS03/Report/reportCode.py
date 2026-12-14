@@ -14,7 +14,8 @@ FIGS_DIR = CODE_DIR / "Report" / "figs"
 sys.path.insert(0, str(CODE_DIR)) # lets this file import the submitted scripts
 from iir_filter import IIRfilter
 from filter_design import FS, lowpass, load, click_peaks
-from typing_speed import TypingSpeed, THRESHOLD, WPM_SCALE, level, plot_run
+from filter_design import RATE_SOS
+from typing_speed import TypingSpeed, THRESHOLD, WPM_SCALE, LEVELS, level
 
 plt.rcParams.update({"font.size": 9, "axes.titlesize": 9, "legend.fontsize": 8, "axes.grid": True, "grid.alpha": 0.35})
 SPEEDS = ["slow", "medium", "fast", "ultra"]
@@ -33,7 +34,7 @@ def save(fig, name):
 # benchmark.py is not re-run: the report quotes the timings of the run its figure came from
 show = plt.show
 plt.show = lambda: None
-for script, names in [("filter_design.py", [None, "t1_spectra"]), ("test_iir.py", ["t2_tests"]), ("main.py", ["t4_ramp"])]:
+for script, names in [("filter_design.py", [None, "t1_spectra"]), ("test_iir.py", ["t2_tests"])]:
     runpy.run_path(str(CODE_DIR / script), run_name="__main__")
     for number, name in zip(plt.get_fignums(), names):
         if name:
@@ -41,13 +42,10 @@ for script, names in [("filter_design.py", [None, "t1_spectra"]), ("test_iir.py"
     plt.close("all")
 plt.show = show
 
-# live run shown in the report, saved by typing_monitor.py
+# live run quoted in the report, saved by typing_monitor.py
 live = np.loadtxt(CODE_DIR / "data" / "monitor" / "monitor13.tsv")
 print(f"monitor13: {len(live) / FS:.1f} s, {np.sum(live[:, 3]):.1f} keystrokes detected (header: detected and typed), "
       f"raw from {live[:, 0].min():.0f} to {live[:, 0].max():.0f} steps, {np.sum(live[:, 0] >= 1023)} samples at full scale")
-plot_run(live, "Live run (monitor13)")
-save(plt.gcf(), "t4_live")
-plt.close("all")
 
 
 
@@ -190,18 +188,51 @@ for group in RECORDINGS:
               f"typed {typed_wpm:.1f} WPM ({level(typed_wpm)}), shown {shown:.1f} WPM ({level(shown)})")
 
 
-# --- SPEED RAMP: DETECTION AGAINST TYPING SPEED ---
+# --- SPEED RAMP: DETECTION AGAINST TYPING SPEED (Figure 9) ---
 x, fs, keys = load("ramp_test")
 detector = TypingSpeed()
-clicks = np.array([detector.process(v)[2] for v in x.tolist()])
-lead = int(0.15 * fs) # margin: the piezo click comes a few tens of ms before matplotlib logs the key
+clicks, wpm = np.zeros(len(x)), np.zeros(len(x))
+for i, v in enumerate(x.tolist()):
+    clicks[i] = detector.process(v)[2]
+    wpm[i] = detector.wpm
+key_log = np.zeros(len(x))
+key_log[keys[keys < len(x)]] = 1
+rate = IIRfilter(RATE_SOS)
+typed = np.array([rate.dofilter(k) for k in key_log]) * WPM_SCALE # same rate filter as the clicks (main.py)
+
+lead = int(0.15 * fs) # margin: the piezo click comes a few tens of ms before the key is logged
 print("\nSpeed ramp, five parts of 26 keys")
+part_wpm, part_found = [], []
 for part in np.array_split(np.arange(len(keys)), 5):
     first, last = keys[part[0]], keys[part[-1]]
     end = keys[part[-1] + 1] - lead if part[-1] + 1 < len(keys) else last + int(0.5 * fs)
     detected = np.sum(clicks[first - lead : end])
-    print(f"typed {(len(part) - 1) / (last - first) * fs * 12:.0f} WPM: {detected:.1f} of {len(part)} detected "
-          f"({100 * detected / len(part):.0f}%)")
+    part_wpm.append((len(part) - 1) / (last - first) * fs * 12)
+    part_found.append(100 * detected / len(part))
+    print(f"typed {part_wpm[-1]:.0f} WPM: {detected:.1f} of {len(part)} detected ({part_found[-1]:.0f}%)")
+
+t = np.arange(len(x)) / fs
+shown = (t >= keys[0] / fs - 3) & (t <= keys[-1] / fs + 3) # the typing, not the silence around it
+fig, (ax_wpm, ax_part) = plt.subplots(1, 2, figsize=(7, 2.8), width_ratios=[2.2, 1], layout="constrained")
+ax_wpm.plot(t[shown], typed[shown], color="tab:gray", label="typed (key log)")
+ax_wpm.plot(t[shown], wpm[shown], color="tab:blue", label="detected")
+for limit, name in LEVELS[:-1]:
+    ax_wpm.axhline(limit, color="k", linewidth=0.6, linestyle=":")
+    ax_wpm.text(t[shown][0] + 0.3, limit + 1.5, name, fontsize=7)
+ax_wpm.set_xlabel("Time (s)")
+ax_wpm.set_ylabel("Speed (WPM)")
+ax_wpm.set_title("Typing speed over the ramp")
+ax_wpm.legend(loc="upper left")
+ax_part.bar([f"{w:.0f}" for w in part_wpm], part_found, color="tab:blue")
+for i, p in enumerate(part_found):
+    ax_part.text(i, p + 1.5, f"{p:.0f}%", ha="center", fontsize=7)
+ax_part.set_ylim(0, 105)
+ax_part.set_xlabel("Typed speed (WPM)")
+ax_part.set_ylabel("Keys detected (%)")
+ax_part.set_title("Detection against speed")
+ax_part.grid(axis="x", visible=False)
+save(fig, "t4_ramp")
+plt.close(fig)
 
 
 # --- GLITCHES ---
@@ -283,14 +314,16 @@ for col, (name, title, t0, t1) in enumerate([("good_test_slow", "Slow typing (go
     axes[1, col].plot(t[shown], out[shown, 0], linewidth=0.8, color="tab:orange")
     axes[2, col].plot(t[shown], out[shown, 1], linewidth=1.0, color="tab:green", label="envelope")
     axes[2, col].axhline(THRESHOLD, color="tab:red", linewidth=0.9, linestyle="--", label="threshold")
-    axes[2, col].plot(clicks, np.full(len(clicks), 1.12 * np.max(out[shown, 1])), "kv", markersize=4, label="click")
+    axes[2, col].plot(clicks, np.full(len(clicks), 1.12 * np.max(out[shown, 1])), "kv", markersize=4, label="detected click")
     axes[2, col].set_xlabel("Time (s)")
     for ax in axes[:, col]:
         for k in keys[(keys >= t0 * fs) & (keys <= t1 * fs)]:
-            ax.axvline(k / fs, color="r", alpha=0.3) # logged key presses
+            ax.axvline(k / fs, color="r", alpha=0.3, label="logged key press") # logged key presses
 axes[0, 0].set_ylabel("Raw (ADC steps)")
 axes[1, 0].set_ylabel("Band-pass (ADC steps)")
 axes[2, 0].set_ylabel("Envelope (ADC steps)")
-axes[2, 0].legend(loc="center", bbox_to_anchor=(0.62, 0.55)) # in the gap between the 2nd and 3rd key
+handles, labels = axes[2, 0].get_legend_handles_labels()
+unique = dict(zip(labels, handles)) # one entry per label (a key line is drawn on every axis)
+fig.legend(unique.values(), unique.keys(), loc="outside lower center", ncol=4) # below the plots, clear of the traces
 save(fig, "t1_keystrokes")
 plt.show()

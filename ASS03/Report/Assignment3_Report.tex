@@ -32,6 +32,7 @@
 % ---------- Tables, links ----------
 \usepackage{booktabs}
 \newcommand{\rng}[2]{#1\,\textendash\,#2}
+\newcommand{\twoline}[2]{\begin{tabular}[b]{@{}c@{}}#1\\#2\end{tabular}} % two-line table header
 \usepackage{tabularx}
 \usepackage[hidelinks]{hyperref}
 
@@ -76,8 +77,8 @@
 Typing-speed tools read key events from the operating system.
 That needs software that locked-down work computers may not allow, and it means trusting a program with everything you type.
 We measure typing speed without touching the computer at all.
-A piezo disc under the keyboard picks up the vibration of every key, an Arduino Nano Every samples it at about \SI{1}{\kilo\hertz} through \texttt{pyFirmata2}, and IIR filters running in the \texttt{pyFirmata2} callback turn the vibration into a typing speed, one sample at a time.
-As suggested in the lab, the monitor shows a speed level rather than an exact number (\textit{slow} below \SI{40}{\wpm}, \textit{normal} from 40, \textit{fast} from 60 and \textit{ultra} from \SI{80}{\wpm}).
+A piezo disc under the keyboard picks up the vibration of every key, an Arduino Nano Every samples it at about \SI{1}{\kilo\hertz} through \texttt{pyFirmata2}, and IIR filters turn the vibration into a typing speed, one sample at a time.
+We measure speed in words per minute (WPM), with one word counted as 5 keystrokes, and the monitor shows a speed level rather than an exact number (\textit{slow} below \SI{40}{\wpm}, \textit{normal} from 40, \textit{fast} from 60 and \textit{ultra} from \SI{80}{\wpm}).
 A green dot in its window flashes once per keystroke, the board's LED lights at every click, and the monitor scores itself live against the keys typed into its window.
 
 The raw signal cannot simply be counted.
@@ -85,7 +86,7 @@ It sits on a DC bias of about \SI{0.69}{\volt}, in our recordings every key sets
 The filters have to remove all of this, turn each click into a single bump that a threshold can count, and smooth the clicks into a steady speed.
 
 \paragraph{Hardware and analogue front end.}
-A \SI{60}{\milli\metre} piezo disc (\texttt{MK1}) is taped on a foam pad under the middle of a Dell keyboard (\texttt{DP/N 0HWRD1}), and four foam feet under the corners decouple the keyboard from the desk (Figure~\ref{fig:t1_setup}).
+A \SI{60}{\milli\metre} piezo disc (\texttt{MK1}) is taped on a foam pad under the middle of a Dell keyboard (\texttt{DP/N 0HWRD1}), and four foam pads under the corners decouple the keyboard from the desk (Figure~\ref{fig:t1_setup}).
 A twisted pair connects the disc to the front end in Figure~\ref{fig:t1_circuit}, which feeds pin \texttt{A0}:
 \begin{itemize}
   \item \emph{Bias.} The disc swings both sides of \SI{0}{\volt}, but the ADC reads only 0 to \SI{1.5}{\volt}.
@@ -93,16 +94,15 @@ A twisted pair connects the disc to the front end in Figure~\ref{fig:t1_circuit}
   The high resistance ($R_1 \parallel R_2 \approx \SI{429}{\kilo\ohm}$) keeps the load on the disc light.
   The disc's own capacitance $C_p$ and $R_1 \parallel R_2$ also form a high-pass, $f_c = 1/(2\pi \cdot \SI{429}{\kilo\ohm} \cdot C_p)$.
   We did not measure $C_p$, but the corner stays below our \SI{150}{\hertz} band edge for any $C_p$ above \SI{2.5}{\nano\farad}.
-  \item \emph{Protection.} The \SI{5.1}{\volt} Zener \texttt{D1} clamps the spikes of hard hits (at \SI{5.1}{\volt}, and at its forward voltage of about \SI{-0.7}{\volt} on the negative side), which protects the op-amp's input pin: both stay within the \texttt{MCP6271}'s absolute maximum rating for its analogue inputs, $V_{SS} - \SI{1.0}{\volt}$ to $V_{DD} + \SI{1.0}{\volt}$\footnote{Microchip, \textit{MCP6271/1R/2/3/4/5 data sheet}, DS20001810G, 2019, Absolute Maximum Ratings.}.
+  \item \emph{Protection.} The \SI{5.1}{\volt} Zener \texttt{D1} clamps the spikes of hard hits (at \SI{5.1}{\volt}, and at its forward voltage of about \SI{-0.7}{\volt} on the negative side), which protects the op-amp's input.
   \item \emph{Buffer.} An \texttt{MCP6271} voltage follower (input impedance about $10^{13}\,\Omega$) isolates the high-impedance sensor node from the RC filter and the ADC's sample-and-hold.
   \item \emph{Anti-alias filter.} \texttt{R3} = \SI{300}{\ohm} and \texttt{C1} = \SI{1}{\micro\farad} form a first-order low-pass with $f_c = 1/(2\pi R_3 C_1) \approx \SI{530}{\hertz}$.
-  This lies above Nyquist ($f_s/2 \approx \SI{502}{\hertz}$), where the filter still passes $1/\sqrt{1+(502/530)^2} \approx 0.73$ of the amplitude, so it weakens content above Nyquist rather than removing it (Section~\ref{sec:critical}).
+  This lies above Nyquist ($f_s/2 \approx \SI{502}{\hertz}$), where the filter still passes $1/\sqrt{1+(502/530)^2} \approx 0.73$ of the amplitude, so it weakens content above Nyquist rather than removing it.
 \end{itemize}
 
-Figure~\ref{fig:t1_frontend} plots the simulated LTspice AC frequency responses of the two stages and their cascade on log--log axes.
-Because the \texttt{MCP6271} voltage follower isolates the high-impedance piezo node from the RC stage without loading, the overall transfer function is simply the product of the two responses, $A_{\text{overall}} = A_{\text{piezo}} \cdot A_{\text{LPF}}$.
-Using a representative disc capacitance of $C_p = \SI{100}{\nano\farad}$ in LTspice gives a high-pass corner at $f_c \approx \SI{3.7}{\hertz}$, while the \SI{300}{\ohm}--\SI{1}{\micro\farad} low-pass rolls off at $f_c \approx \SI{530.5}{\hertz}$.
-Across our \rng{150}{400}\,\si{\hertz} digital band-pass region the combined analogue gain stays between 0.96 (\SI{-0.34}{\decibel}) and 0.80 (\SI{-1.96}{\decibel}), confirming that the front end passes the keystroke band cleanly while offering only modest attenuation (0.73, or \SI{-2.78}{\decibel}) at Nyquist ($f_s/2 \approx \SI{502}{\hertz}$).
+Figure~\ref{fig:t1_frontend} shows the LTspice simulation of the two stages.
+The follower stops one stage loading the other, so the overall response is simply their product, $A_{\text{overall}} = A_{\text{piezo}} \cdot A_{\text{LPF}}$.
+With a typical disc capacitance of \SI{100}{\nano\farad} the high-pass corner lies at a few hertz and the low-pass corner at about \SI{530}{\hertz}, so the front end passes our \rng{150}{400}\,\si{\hertz} band with less than \SI{2}{\decibel} of loss.
 
 \begin{figure}[H]
   \centering
@@ -202,7 +202,7 @@ Across our \rng{150}{400}\,\si{\hertz} digital band-pass region the combined ana
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.92\textwidth]{t1_frontend.pdf}
-  \caption{Simulated LTspice frequency response of the analogue front end on log--log axes: piezo high-pass ($|A_{\text{piezo}}|$, $C_p = \SI{100}{\nano\farad}$ with $R_1 \parallel R_2 \approx \SI{429}{\kilo\ohm}$, $f_c \approx \SI{3.7}{\hertz}$), RC anti-alias low-pass ($|A_{\text{LPF}}|$, \SI{300}{\ohm} and \SI{1}{\micro\farad}, $f_c \approx \SI{530.5}{\hertz}$), and the combined buffered response ($|A_{\text{overall}}| = |A_{\text{piezo}}| \cdot |A_{\text{LPF}}|$).}
+  \caption{Simulated LTspice frequency response of the analogue front end: the piezo high-pass, the RC anti-alias low-pass and their product.}
   \label{fig:t1_frontend}
 \end{figure}
 
@@ -216,7 +216,7 @@ Across our \rng{150}{400}\,\si{\hertz} digital band-pass region the combined ana
   \begin{subfigure}[t]{0.52\textwidth}
     \centering
     \includegraphics[height=4.45cm]{overall_bottom.jpeg}
-    \caption{Underside: foam feet, piezo disc, breadboard.}
+    \caption{Underside: foam pads, piezo disc, breadboard.}
   \end{subfigure}
 
   \vspace{0.5em}
@@ -230,37 +230,33 @@ Across our \rng{150}{400}\,\si{\hertz} digital band-pass region the combined ana
     \includegraphics[height=4.8cm]{bottom+sesnor.jpeg}
     \caption{Piezo mount and twisted-pair lead.}
   \end{subfigure}
-  \caption{Photos of the setup: the Dell keyboard on four foam feet, the \SI{60}{\milli\metre} piezo disc under its middle, and the breadboard front end.}
+  \caption{Photos of the setup: Dell keyboard on four foam pads, the \SI{60}{\milli\metre} piezo sensor placed in the middle, and the analogue front end.}
   \label{fig:t1_setup}
 \end{figure}
 
 \paragraph{Firmware and sampling rate.}
-On the board we run the standard \texttt{StandardFirmata} sketch that \texttt{pyFirmata2} asks for (Arduino IDE: File $\to$ Examples $\to$ Firmata $\to$ StandardFirmata) at its default 57600 baud.
-We added one line, \texttt{analogReference(INTERNAL1V5);} at line 782 (Appendix~\ref{app:code}), and \texttt{pyFirmata2}'s \texttt{samplingOn(1)} sets a \SI{1}{\milli\second} sampling interval.
-The board then delivers \rng{1003.8}{1004.7}\,\si{\hertz} (measured by \texttt{record.py} over each reference recording) instead of \SI{1000}{\hertz}.
-The Nano Every's ATmega4809 runs from an internal oscillator rather than a crystal, which would explain the offset, so we design every filter and the WPM scale for the measured $f_s = \SI{1004.5}{\hertz}$.
-All signals in this report are in ADC steps ($\SI{1.5}{\volt}/1023 \approx \SI{1.47}{\milli\volt}$): that is what the callback receives, and our thresholds are set in the same unit.
+On the board we run the \texttt{StandardFirmata} sketch that \texttt{pyFirmata2} asks for (Arduino IDE: File -> Examples -> Firmata -> StandardFirmata).
+We added one line to it, \texttt{analogReference(INTERNAL1V5);}, which selects the internal \SI{1.5}{\volt} ADC reference (Appendix~\ref{app:code}).
+\texttt{pyFirmata2}'s \texttt{samplingOn(1)} sets a \SI{1}{\milli\second} sampling interval, but the board delivers \rng{1003.8}{1004.7}\,\si{\hertz} over our reference recordings instead of \SI{1000}{\hertz}.
+The MCU IC runs from an internal oscillator rather than a crystal, which would explain the offset, so we design every filter and the WPM scale for the measured $f_s = \SI{1004.5}{\hertz}$.
+All signals in this report are in ADC steps ($\SI{1.5}{\volt}/1023 \approx \SI{1.47}{\milli\volt}$), the unit our thresholds are set in.
 
 \paragraph{Hardware iterations.}
 The front end grew in steps.
-Our first tests had no buffer and no foam feet: the load pulled the bias point around, and knocks on the desk came straight through.
-The \texttt{MCP6271} follower fixed the first problem and the foam feet reduced the second.
-With the default \SI{5}{\volt} ADC reference one step is \SI{4.88}{\milli\volt}; the internal \SI{1.5}{\volt} reference makes the steps 3.3 times finer, at the price of clipping on hard keys (Section~\ref{sec:critical}).
+Our first tests had no buffer and no foam pads: the load pulled the bias point around, and knocks on the desk came straight through.
+The \texttt{MCP6271} follower fixed the first problem and the foam pads reduced the second.
+With the default \SI{5}{\volt} ADC reference one step is \SI{4.88}{\milli\volt}; the internal \SI{1.5}{\volt} reference makes the steps 3.3 times finer, at the price of clipping on the hardest keys.
 
 \paragraph{Glitches.}
-The quiet parts of our reference recordings contain three single samples that jump to exactly code 512 and straight back, one each in \textit{medium}, \textit{fast} and \textit{ultra}, in about \SI{39}{\second} of quiet (\texttt{reportCode.py}).
-Each would count as a click.
-Following the lab feedback we suspected the board's supply, and recorded \SI{2}{\minute} of quiet with \texttt{glitch\_test.py} on plain USB, on USB with a bulk capacitor on the \SI{5}{\volt} rail, and on an external \SI{5}{\volt} supply.
-None of the three runs had a single glitch, so the glitch did not come back even on plain USB and the test is inconclusive.
-We kept a guard in the callback, \texttt{record.py} and \texttt{filter\_design.load()}: a sample above full scale, or a jump of more than 20 steps to exactly 512, is replaced by the previous sample.
-Holding the sample instead of dropping it keeps the timing uniform for the filters.
-Because \texttt{record.py} applies the guard, the recordings made after it (the noisy and ramp takes) cannot show glitches either way.
+Single-sample spikes to exactly ADC code 512 appeared three times across the quiet parts of the reference recordings, and each would count as a click.
+We suspected the board's supply and recorded \SI{2}{\minute} of quiet with \texttt{glitch\_test.py} three ways: powered from the laptop's USB port alone, with a bulk capacitor added on the \SI{5}{\volt} rail, and from an external \SI{5}{\volt} supply.
+None of the runs showed a spike, so the test was inconclusive.
+Instead we guard against them: a sample above full scale, or a jump of more than 20 steps to exactly 512, is replaced by the previous sample, which keeps the timing uniform for the filters.
 
 \paragraph{Dataflow.}
 Figure~\ref{fig:t1_dataflow} shows the real-time path.
-The board sends every sample over USB as a 3-byte Firmata message, and \texttt{pyFirmata2} calls our callback once per sample.
-The callback scales the sample to ADC steps, applies the glitch guard and calls \texttt{TypingSpeed.process(x)}: band-pass, $|\cdot|$, envelope filter, threshold and rate filter, one sample in and one out.
-Everything slow (plot redraws, the status line, the green dot, saving the run) happens outside the callback (Section~\ref{sec:task3}).
+Each new sample is scaled to ADC steps, checked by the glitch guard and passed through the band-pass, the envelope, the threshold and the rate filter, one sample in and one sample out.
+Anything slow, such as redrawing the plots or saving the run, happens separately on timers (Section~\ref{sec:task3}).
 
 \begin{figure}[H]
   \centering
@@ -273,7 +269,7 @@ Everything slow (plot redraws, the status line, the green dot, saving the run) h
     \node[box, below=of scale] (bp) {IIR band-pass, \rng{150}{400}\,\si{\hertz}};
     \node[box, below=of bp] (env) {$|y|$ into IIR envelope low-pass, \SI{12}{\hertz}};
     \node[box, below=of env] (thr) {Threshold: one click per rising edge};
-    \node[box, below=of thr] (rate) {IIR rate low-pass, \SI{0.15}{\hertz} $\to$ WPM};
+    \node[box, below=of thr] (rate) {IIR rate low-pass, \SI{0.15}{\hertz} -> WPM};
     \node[box, text width=2.6cm, below=0.6cm of rate.south west, anchor=north west] (led) {On-board LED};
     \node[box, text width=2.6cm, below=0.6cm of rate.south east, anchor=north east] (gui) {Qt window};
     \foreach \a/\b in {afe/ard, ard/scale, scale/bp, bp/env, env/thr, thr/rate}
@@ -281,49 +277,50 @@ Everything slow (plot redraws, the status line, the green dot, saving the run) h
     \draw[arr] (rate.south -| led) -- (led);
     \draw[arr] (rate.south -| gui) -- (gui);
   \end{tikzpicture}
-  \caption{Dataflow from the sensor down to the outputs. The five middle boxes run in the \texttt{pyFirmata2} callback, once per sample at \SI{1004.5}{\hertz}; the LED and the Qt window are updated outside it.}
+  \caption{Dataflow from the sensor down to the outputs. The five middle boxes process one sample at a time, at \SI{1004.5}{\hertz}.}
   \label{fig:t1_dataflow}
 \end{figure}
 
 \paragraph{Recordings.}
-To design offline we recorded with \texttt{record.py}, which saves the samples together with the sample index of every key press (from matplotlib key events), so we always know how many keys were typed and how fast:
+We recorded reference datasets with \texttt{record.py}, which saves the samples together with the time of every key press, so we always know how many keys were typed and how fast:
 \begin{itemize}
   \item \texttt{good\_test\_slow}, \texttt{\_medium}, \texttt{\_fast}, \texttt{\_ultra}: Will typing the same 32-key phrase (\textit{``saad and will are electrowizards''}) at four speeds on the same keyboard and desk, after 6 to \SI{10}{\second} of silence.
-  \item \texttt{noisy\_test\_slow} to \texttt{\_ultra}: the same, but with the keyboard being moved and music and people talking in the background (31 or 32 keys each).
-  \item \texttt{ramp\_test}: 130 keys typed faster and faster, from about 30 to over \SI{100}{\wpm}. We recorded it after the design was finished, so the filters had never seen it.
+  \item \texttt{noisy\_test\_slow} to \texttt{\_ultra}: the same, 32 keys each, but with the keyboard being moved and music and people talking in the background.
+  \item \texttt{ramp\_test}: 130 keys typed faster and faster, from about 30 to over \SI{100}{\wpm}. We recorded it after the design was finished.
 \end{itemize}
 
 \paragraph{What a keystroke looks like.}
 Figure~\ref{fig:t1_keys} zooms into two recordings.
-At slow speed every key gives two bursts, 70 to \SI{140}{\milli\second} apart, which we take to be the key going down and coming back up.
-A detector that counts bursts therefore counts every key twice, so each click is worth 0.5 keystrokes.
-After each burst the raw signal rings at around \SI{40}{\hertz} as the keyboard and desk resonate, and the band-pass removes this ringing.
-The bursts also come slightly before the red lines, most likely because matplotlib logs a key a few tens of milliseconds after its vibration reaches the ADC.
-At about \SI{110}{\wpm} (right) the bursts of neighbouring keys run into each other, which limits how fast we can count (Section~\ref{sec:task4}).
+At slow speed every key gives two sets of oscillatory peaks, 70 to \SI{140}{\milli\second} apart, which is due to the key press and the key release (separate peaks).
+A detector that counts them therefore counts every key twice, so each click is worth 0.5 keystrokes.
+After each set the raw signal rings at around \SI{40}{\hertz} as the keyboard and desk resonate, and the band-pass removes this ringing.
+The peaks come slightly before the red lines: there is a delay because the PC logs the key press a few tens of milliseconds after its vibration reaches the ADC.
+At about \SI{110}{\wpm} (right) the peaks of neighbouring keys run into each other, which limits how fast we can count (Section~\ref{sec:task4}).
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{t1_keystrokes.pdf}
-  \caption{Zoom into a slow (left) and a fast (right) recording: raw signal, band-pass output, and envelope with the threshold and the detected clicks (triangles). Red lines: key presses logged by \texttt{record.py} (\texttt{reportCode.py}).}
+  \caption{Zoom into a slow (left) and a fast (right) recording: raw signal, band-pass output, and envelope with the threshold and the detected clicks. Red lines: key presses logged by \texttt{record.py}.}
   \label{fig:t1_keys}
 \end{figure}
 
 \paragraph{Spectra and the filters we need.}
-Figure~\ref{fig:t1_spectra} averages the spectra of 256-sample Hann-windowed segments, around each key press and in the quiet parts, in dBFS (\SI{0}{dBFS} is a full-scale sine).
-Read off the figure: when nobody types, the floor above \SI{100}{\hertz} sits near \SI{-80}{dBFS}, with mains hum at \SI{50}{\hertz} (about \SI{-60}{dBFS}), two small peaks at 100 and \SI{250}{\hertz} and rumble between 30 and \SI{80}{\hertz}.
-Key presses lift everything above \SI{100}{\hertz} to around \SI{-40}{dBFS}, roughly \SI{40}{\decibel} above the floor, and add the \SI{40}{\hertz} ringing, the strongest component of all.
-So we need a band-pass that keeps the broadband clicks and rejects everything up to \SI{50}{\hertz}, an envelope filter that merges each oscillating burst into one bump, and a low-pass that turns the clicks into a rate.
+Figure~\ref{fig:t1_spectra} averages the spectra of 256-sample segments around each key press and in the quiet parts, in dBFS (\SI{0}{dBFS} is full scale).
+We apply a Hanning window to each segment because it tapers the segment's ends to zero and so reduces spectral leakage.
+When nobody types, the floor above \SI{100}{\hertz} sits near \SI{-80}{dBFS}, with mains hum at \SI{50}{\hertz} (about \SI{-60}{dBFS}), two small peaks at 100 and \SI{250}{\hertz} and rumble between 30 and \SI{80}{\hertz}.
+Key presses lift everything above \SI{100}{\hertz} to around \SI{-40}{dBFS}, roughly \SI{40}{\decibel} above the floor, and add strong ringing at \SI{40}{\hertz}.
+So we need a band-pass that keeps the broadband clicks and rejects everything up to \SI{50}{\hertz}, an envelope filter that merges each set of oscillatory peaks into one bump, and a low-pass that turns the clicks into a rate.
 All three run in our \texttt{IIRfilter} class (Table~\ref{tab:sos}):
 
-\begin{figure}[H]
+\begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth]{t1_spectra.pdf}
-  \caption{Average spectra of keystrokes (top) and quiet parts (bottom) of the four reference recordings, in dBFS (0 dBFS is a full-scale sine), with the gain of our band-pass in dB on the same axis (dotted; \texttt{filter\_design.py}).}
+  \caption{Average spectra of keystrokes (top) and quiet parts (bottom) of the four reference recordings, with the gain of our band-pass on the same axis (dotted).}
   \label{fig:t1_spectra}
 \end{figure}
 
 \begin{enumerate}
-  \item \emph{Band-pass, \rng{150}{400}\,\si{\hertz}.} A 4th-order Butterworth design from \texttt{scipy.signal.butter} (\texttt{output="sos"}, $f_s = \SI{1004.5}{\hertz}$), which makes an 8th-order band-pass in four 2nd-order sections.
+  \item \emph{Band-pass, \rng{150}{400}\,\si{\hertz}.} A 4th-order Butterworth design from SciPy's \texttt{butter}, which gives an 8th-order band-pass as four 2nd-order sections.
   Its edges are the \SI{-3}{\decibel} points, and between them the Butterworth passband is maximally flat, with no ripple.
   The dotted curve in Figure~\ref{fig:t1_spectra} shows the gain at about \SI{-55}{\decibel} at the \SI{40}{\hertz} ringing, \SI{-45}{\decibel} at the \SI{50}{\hertz} mains and \SI{-20}{\decibel} at \SI{100}{\hertz}.
   We read the edges off the spectra first and then tuned them by hand (Table~\ref{tab:cutoffs}).
@@ -333,13 +330,13 @@ All three run in our \texttt{IIRfilter} class (Table~\ref{tab:sos}):
   \end{equation}
   stored as one SOS row with $b_2 = a_2 = 0$ and fed with $|y|$ of the band-pass output.
   With $a = 0.927687$ the time constant is $\tau = 1/(2\pi f_c) = \SI{13.3}{\milli\second}$.
-  This is long enough to merge the oscillation inside a burst into one bump, and short enough to keep the press and release of a key, 70 to \SI{140}{\milli\second} apart, as two bumps.
+  This is long enough to merge each set of oscillatory peaks into one bump, and short enough to keep the press and release of a key, 70 to \SI{140}{\milli\second} apart, as two bumps.
   \item \emph{Rate low-pass, \SI{0.15}{\hertz}.} The same formula ($a = 0.999062$, $\tau = \SI{1.06}{\second}$) applied to the clicks.
   Each click adds 0.5 keystrokes, so the output is in keystrokes per sample, and with 5 keystrokes per word $\text{WPM} = y \cdot f_s \cdot 60/5 = y \cdot f_s \cdot 12$.
   A longer $\tau$ gives a steadier reading but more lag: after a change in speed the reading takes $2.3\tau \approx \SI{2.4}{\second}$ to get 90\% of the way.
 \end{enumerate}
-Between the envelope and the rate filter sits a static threshold of 11.4 ADC steps: half the mean envelope peak of the 248 clicks in the reference recordings (22.71 steps, \texttt{click\_peaks()} in \texttt{filter\_design.py}).
-In the quiet parts the envelope stays below 0.9 steps (\texttt{typing\_speed.py}), more than 13 times lower.
+Between the envelope and the rate filter sits a static threshold of 11.4 ADC steps: half the mean envelope peak of the 248 clicks in the reference recordings (22.71 steps).
+In the quiet parts the envelope stays below 0.9 steps.
 The detector gives one click per rising edge: it fires when the envelope crosses the threshold and re-arms only when the envelope falls back below it.
 It ignores the first \SI{0.15}{\second}, while the band-pass settles after the step to the DC level.
 
@@ -363,35 +360,30 @@ It ignores the first \SI{0.15}{\second}, while the band-pass settles after the s
   \end{tabular}
 \end{table}
 
-\paragraph{How we got there.}
-None of this worked first time, and we tuned everything by hand: change one thing, replay the recordings, look at the plots, repeat.
-Table~\ref{tab:steps} replays both recording sets through each detector we used along the way (\texttt{reportCode.py}).
-It scores three things: keystrokes miscounted (the sum over the four takes of $|\text{detected} - \text{typed}|$), false clicks (clicks while nobody was typing), and whether the level shown in the second half of the phrase matches the level of the typed speed.
+\paragraph{Optimising.}
+We optimised the detector iteratively, by changing one thing at a time, replaying the recordings through it and checking the plots.
+Table~\ref{tab:steps} scores each detector we used along the way on both recording sets by the keystrokes miscounted (the sum over the four takes of $|\text{detected} - \text{typed}|$), the false clicks (clicks while nobody was typing) and whether the speed level shown in the second half of the phrase matches that of the typed speed.
 
-Our first design (row 1) counted peaks.
-It thresholded $|y|$ itself, ignored the next \SI{40}{\milli\second} after each click (a hold-off) and halved the count.
-On the quiet recordings it was almost perfect, with 3 keystrokes miscounted out of 128.
-On the noisy takes it fell apart (49 miscounted, 24 false clicks), because any knock that got through the band-pass crossed the threshold.
-Moving it to the final band (row 2) cut the noisy miscount to 34.5 but still left 23 false clicks.
-Next we added the \SI{12}{\hertz} envelope with a dynamic threshold, which followed each click up to its peak and then decayed back to a floor of 4 steps (row 3).
-It fired again on the small rebounds after each click and overcounted on both sets, so we went back to a static threshold (row 4).
-That was simpler, slightly cheaper, and the only version to show the right level on all eight takes.
-It is less exact than the hold-off on a quiet desk (11.5 against 3 miscounted), but much more robust to noise (16 against 49 miscounted, 6 against 24 false clicks), and a real desk is never quiet.
-The envelope makes each sample about a quarter slower than the hold-off (1.49 against \SI{1.20}{\micro\second}), which hardly matters with \SI{995.5}{\micro\second} available.
+Our first design (row 1) thresholded $|y|$ itself, ignored the next \SI{40}{\milli\second} after each click (a hold-off) and halved the count.
+It was almost perfect on the quiet recordings, but on the noisy ones its count worsened, because any knock that got through the band-pass crossed the threshold.
+Moving it to the final band (row 2) helped, but still left many false clicks.
+We then added the \SI{12}{\hertz} envelope with a dynamic threshold, which followed each click up to its peak and decayed back to a floor of 4 steps (row 3), but it fired again on the small rebounds after each click and overcounted on both sets.
+So we went back to a static threshold (row 4), which was simpler, the most robust to noise and the only version to show the right speed level on all eight takes.
+It is less exact than the hold-off on a quiet desk, but a real desk is never quiet, and the envelope's small extra cost hardly matters with \SI{995.5}{\micro\second} available per sample.
 
 \begin{table}[H]
   \centering
   \small
   \setlength{\tabcolsep}{5pt}
-  \caption{Detectors we used, in order, replayed on the four quiet (\texttt{good\_test}) and four noisy (\texttt{noisy\_test}) recordings (\texttt{reportCode.py}). Rows 2 to 4 use the final \rng{150}{400}\,\si{\hertz} band-pass and \SI{0.15}{\hertz} rate filter; row 1 is our first design (\rng{100}{450}\,\si{\hertz}, rate \SI{0.2}{\hertz}). None of them clicked in the quiet parts of \texttt{good\_test}. Time per sample: best of 10 replays of \texttt{good\_test\_ultra} on our laptop (i7-12700H, Python 3.13); a throttled run on battery took about twice as long, in the same order.}
+  \caption{Detectors we used, in order, replayed on the four quiet (\texttt{good\_test}) and four noisy (\texttt{noisy\_test}) recordings. Rows 2 to 4 use the final \rng{150}{400}\,\si{\hertz} band-pass and \SI{0.15}{\hertz} rate filter; row 1 uses \rng{100}{450}\,\si{\hertz} and a \SI{0.2}{\hertz} rate filter. None of them clicked in the quiet parts of \texttt{good\_test}. Time per sample: best of 10 replays of \texttt{good\_test\_ultra}.}
   \label{tab:steps}
   \begin{tabular}{lcccccc}
     \toprule
     & Time & \multicolumn{2}{c}{\textit{Quiet desk (128 keys)}} & \multicolumn{3}{c}{\textit{Noisy desk (126 keys)}} \\
     \cmidrule(lr){3-4}\cmidrule(lr){5-7}
-    Detector & (\si{\micro\second}) & Miscounted & Levels & Miscounted & False clicks & Levels \\
+    Detector & (\si{\micro\second}) & Miscounted & \twoline{Speed}{level} & Miscounted & \twoline{False}{clicks} & \twoline{Speed}{level} \\
     \midrule
-    1. $|y| > 25$, hold-off (first design) & 1.19 & 3.0 & 4/4 & 49.0 & 24 & 2/4 \\
+    1. $|y| > 25$, hold-off & 1.19 & 3.0 & 4/4 & 49.0 & 24 & 2/4 \\
     2. $|y| > 20$, hold-off, final band & 1.20 & 4.5 & 3/4 & 34.5 & 23 & 3/4 \\
     3. Envelope, dynamic threshold & 1.52 & 16.5 & 2/4 & 56.5 & 16 & 3/4 \\
     \textbf{4. Envelope, static threshold} & \textbf{1.49} & \textbf{11.5} & \textbf{4/4} & \textbf{16.0} & \textbf{6} & \textbf{4/4} \\
@@ -402,26 +394,26 @@ The envelope makes each sample about a quarter slower than the hold-off (1.49 ag
 \paragraph{Tuning the cut-offs.}
 Table~\ref{tab:cutoffs} moves each cut-off of the final design on its own, the way we tuned them.
 The band and the envelope change the height of the click peaks, so the threshold is re-set each time by the same rule (half the mean click peak).
-A \SI{100}{\hertz} lower edge counts the quiet takes slightly better, but it lets more knocks through on the noisy ones (9 false clicks) and gets three levels wrong.
-A \SI{200}{\hertz} lower edge counts the noisy takes better, but it misses more keys on the quiet ones and gets a level wrong in each set.
-A \SI{350}{\hertz} upper edge does as well as \SI{400}{\hertz} apart from three more false clicks, while \SI{450}{\hertz} gets only half the levels right.
+A \SI{100}{\hertz} lower edge counts the quiet takes slightly better, but it lets more knocks through on the noisy ones and gets three speed levels wrong.
+A \SI{200}{\hertz} lower edge counts the noisy takes better, but it misses more keys on the quiet ones and gets a speed level wrong in each set.
+A \SI{350}{\hertz} upper edge does as well as \SI{400}{\hertz} apart from three more false clicks, while \SI{450}{\hertz} gets only half the speed levels right.
 The envelope cut-off matters most.
 At \SI{6}{\hertz} the press and release of a key merge into one bump and keystrokes go missing.
-At \SI{25}{\hertz} the envelope follows the oscillation inside a burst, so one burst gives several clicks (52 miscounted and 38 false clicks on the noisy takes).
-The rate filter does not change the counts, only the levels: at \SI{0.08}{\hertz} the reading is still rising during a phrase, and at \SI{0.3}{\hertz} it ripples more and puts one noisy take on the wrong level.
-Only the final setting gets all eight levels right with so few false clicks.
+At \SI{25}{\hertz} the envelope follows the individual oscillatory peaks, so one key gives several clicks.
+The rate filter does not change the counts, only the speed levels: at \SI{0.08}{\hertz} the reading is still rising during a phrase, and at \SI{0.3}{\hertz} it ripples more and puts one noisy take on the wrong speed level.
+Only the final setting gets all eight speed levels right with so few false clicks.
 
 \begin{table}[H]
   \centering
   \small
   \setlength{\tabcolsep}{5pt}
-  \caption{Each cut-off of the final design (band-pass \rng{150}{400}\,\si{\hertz}, envelope \SI{12}{\hertz}, rate \SI{0.15}{\hertz}) moved on its own (\texttt{reportCode.py}; same recordings and scores as Table~\ref{tab:steps}). The threshold is half the mean envelope click peak of \texttt{good\_test} for each setting. No setting clicked in the quiet parts of \texttt{good\_test}.}
+  \caption{Each cut-off of the final design (band-pass \rng{150}{400}\,\si{\hertz}, envelope \SI{12}{\hertz}, rate \SI{0.15}{\hertz}) moved on its own (same recordings and scores as Table~\ref{tab:steps}). The threshold is half the mean envelope click peak of \texttt{good\_test} for each setting. No setting clicked in the quiet parts of \texttt{good\_test}.}
   \label{tab:cutoffs}
   \begin{tabular}{lcccccc}
     \toprule
     & & \multicolumn{2}{c}{\textit{Quiet desk (128 keys)}} & \multicolumn{3}{c}{\textit{Noisy desk (126 keys)}} \\
     \cmidrule(lr){3-4}\cmidrule(lr){5-7}
-    Setting & Threshold & Miscounted & Levels & Miscounted & False clicks & Levels \\
+    Setting & Threshold & Miscounted & \twoline{Speed}{level} & Miscounted & \twoline{False}{clicks} & \twoline{Speed}{level} \\
     \midrule
     \textbf{Final design} & \textbf{11.4} & \textbf{11.5} & \textbf{4/4} & \textbf{16.0} & \textbf{6} & \textbf{4/4} \\
     \midrule
@@ -439,9 +431,7 @@ Only the final setting gets all eight levels right with so few false clicks.
 
 \paragraph{Video.}
 \url{https://www.youtube.com/watch?v=QPVE0yfzvC4} (\SI{40}{\second}).
-The video is a mock infomercial: its ``problem'', a boss who wants to watch how fast his employees type, is there for comedy and has nothing to do with our use case.
-From 0:10 to 0:22 it shows the real system, in real time: typing on the Dell keyboard with the piezo underneath, and the monitor's raw, band-pass and envelope plots scrolling live while the level climbs from \textit{slow} to \textit{ultra} as the typing speeds up.
-The closing disclaimer, that desk bumps and special keys overcount, is true (Section~\ref{sec:critical}).
+The video is a comedic take on our project, for entertainment purposes.
 
 % =====================================================
 \section{Task 2: IIR Filter Class, Unit Tests and Benchmark}
@@ -461,7 +451,7 @@ Our first-order filters use the same class with $b_2 = a_2 = 0$, so nothing in i
 
 \paragraph{Unit tests.}
 \texttt{test\_iir.py} tests the class, not our application, in the Arrange--Act--Assert pattern.
-It runs its asserts when it is imported, and \texttt{main.py}, \texttt{typing\_speed.py} and \texttt{typing\_monitor.py} import it first (line~4), so a failing test stops the program before anything else runs.
+It runs its asserts when it is imported, and \texttt{main.py}, \texttt{typing\_speed.py} and \texttt{typing\_monitor.py} import it first, so a failing test stops the program before anything else runs.
 Each test filters a unit impulse ($N = 1000$ samples) through a new chain:
 \begin{enumerate}
   \item Time domain: the first three samples of a resonator's impulse response ($f/f_s = 0.1$, $Q = 10$, matched $z$-transform) equal $[1,\, -1-a_1,\, a_1^2 - a_2 + a_1]$, worked out by hand from the difference equation.
@@ -480,39 +470,27 @@ All five pass, and Figure~\ref{fig:t2_tests} plots the measured and expected res
 \end{figure}
 
 \paragraph{Benchmark.}
-Following the lab feedback we compared Direct Form~I and~II and different number types.
-\texttt{benchmark.py} times six versions of the section, each running our 4-section band-pass on \num{20000} random 16-bit integer samples (best of 5 runs with \texttt{time.perf\_counter()} on one of our laptops: Windows~11, Intel x86-64, Python~3.12.4).
-Our class is the fastest at \SI{0.80}{\micro\second} per sample, 3.4 times faster than the lecture-style version that indexes NumPy coefficient arrays every sample (Table~\ref{tab:benchmark}).
+We compared Direct Form~I and~II and different number types.
+\texttt{benchmark.py} times six versions of the section, each running our 4-section band-pass on \num{20000} random 16-bit integer samples (best of 5 runs), and all benchmarks were run on the same device.
+Our class is the fastest at \SI{0.80}{\micro\second} per sample, 3.4 times faster than the lecture-style version that indexes NumPy coefficient arrays every sample (Figure~\ref{fig:t2_benchmark}).
 The same indexed code with Python float lists runs at \SI{0.92}{\micro\second}, so the slow part is not the indexing but the NumPy scalars it returns, since every operation on them goes through NumPy's dispatch.
 Storing the coefficients as attributes saves another \SI{0.12}{\micro\second}.
 DF~II beats DF~I (0.80 against \SI{0.96}{\micro\second}) most likely because it shifts two delay variables instead of four.
-Fixed point as in the lecture notes ($W = 14$ bits, rounded) is slower in Python (\SI{1.46}{\micro\second}), most likely because Python integers are arbitrary-precision objects rather than machine words, and its rounding leaves an error of up to 12 steps on the 16-bit input.
+Fixed point as in the lecture notes ($W = 14$ bits, rounded) is slower in Python (\SI{1.46}{\micro\second}), and its rounding leaves an error of up to 12 steps on the 16-bit input, while DF~I with floats differs from our class only by rounding (about $10^{-11}$).
 
-\begin{table}[H]
+\begin{figure}[H]
   \centering
-  \small
-  \caption{Time per sample through our 4-section band-pass (\texttt{benchmark.py}) and the largest difference from our class's output.}
-  \label{tab:benchmark}
-  \begin{tabular}{lccc}
-    \toprule
-    Version of the 2nd-order section & \si{\micro\second}/sample & Speed-up vs. indexed & Max.\ difference \\
-    \midrule
-    DF~II, floats (ours) & 0.80 & $3.41\times$ & 0 \\
-    DF~II, indexed float lists & 0.92 & $2.97\times$ & 0 \\
-    DF~I, floats & 0.96 & $2.84\times$ & $3.3 \times 10^{-11}$ \\
-    DF~I, fixed-point integers ($W = 14$, notes) & 1.46 & $1.87\times$ & 12 \\
-    DF~II, NumPy scalars & 1.72 & $1.59\times$ & 0 \\
-    DF~II, indexed NumPy arrays (notes) & 2.73 & $1.00\times$ & 0 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+  \includegraphics[width=0.8\textwidth]{t2_benchmark.pdf}
+  \caption{Time per sample through our 4-section band-pass for six versions of the 2nd-order section (\texttt{benchmark.py}).}
+  \label{fig:t2_benchmark}
+\end{figure}
 
 % =====================================================
 \section{Task 3: Timing Check and Pipeline Optimisation}
 \label{sec:task3}
 % =====================================================
 
-\paragraph{Why the sampling rate must be checked.}
+\paragraph{Sampling rate check.}
 Every coefficient we designed depends on $f/f_s$.
 If the board runs at $f_{s,\text{actual}}$ instead of the $f_{s,\text{design}}$ we designed for, every cut-off moves with it,
 \begin{equation}
@@ -522,34 +500,34 @@ and so do the time constants of the envelope and rate filters and the WPM readin
 A lower $f_s$ also lowers Nyquist, so more of the sharp hits alias into our band.
 Measuring $f_s$ is how we found that our board runs at \SI{1004.5}{\hertz} and not \SI{1000}{\hertz}.
 The second check is time: each sample has to be processed within one sampling interval, $T_s = 1/f_s = \SI{995.5}{\micro\second}$.
-If the callback is slower, samples pile up in the serial buffer, the display falls further and further behind, and eventually samples are lost, which breaks the time base every filter assumes.
+If the callback is slower, samples pile up in the serial buffer, the display falls further behind, and eventually samples are lost, which breaks the time base every filter assumes.
 
 \paragraph{The check in \texttt{typing\_monitor.py}.}
-The callback times itself with \texttt{time.perf\_counter()}, keeps its slowest time and counts every call longer than $T_s$.
+The callback times itself, keeps its slowest time and counts every call longer than $T_s$.
 A Qt timer outside the callback reads these every \SI{0.5}{\second}.
-It also counts the samples that have \emph{arrived}: those processed plus those still waiting in the serial buffer (\texttt{board.sp.in\_waiting // 3}, three bytes per sample), and computes $f_s$ from them.
-A slow callback therefore shows up as overruns and a growing backlog, not as a false drop in $f_s$, and each warning means one thing: callbacks slower than $T_s$, a sampling rate more than 5\% off the design value, or more than \SI{0.1}{\second} of samples waiting.
-Any of them turns the status line red and prints the warning in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog (Figure~\ref{fig:t3_monitor}).
+It also counts the samples that have \emph{arrived}, those processed plus those still waiting in the serial buffer, and computes $f_s$ from them.
+A slow callback therefore increases the backlog instead of showing as a false drop in $f_s$, and each warning means one thing: callbacks slower than $T_s$, a sampling rate more than 5\% off the design value, or more than \SI{0.1}{\second} of samples waiting.
+Any of them shows a red warning in the status line and prints it in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog (Figure~\ref{fig:t3_monitor}).
 
 Figure~\ref{fig:t3_monitor} is a screenshot from a live run with the final setup.
 The measured $f_s$ was \SI{1003.0}{\hertz}, within 0.2\% of the design value.
-In that half-second one callback took \SI{1904}{\micro\second}, longer than the sampling interval, so the check counted it, turned the status line red and printed the warning.
+One callback took \SI{1904}{\micro\second}, longer than the sampling interval, so the status line shows a red warning.
 The backlog stayed at zero: the few samples that queued behind the slow callback were processed straight after it, so the pipeline kept up.
-We did not find out what caused the slow callback; the most likely candidates are the LED write over the serial port and the Qt thread holding Python's interpreter lock during a redraw.
+We did not find out what caused the slow callback; the most likely candidate is the LED write over the serial port.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.78\textwidth]{monitor.png}
-  \caption{The live monitor window (\texttt{python3 main.py -scope}) showing the speed level, live keystroke count, raw, band-pass and envelope plots with the static threshold, and the timing status line turning red after a single callback overrun (\SI{1904}{\micro\second} against $T_s \approx \SI{996}{\micro\second}$) with zero backlog.}
+  \caption{The live monitor window (\texttt{python3 main.py -scope}) showing the speed level, live keystroke count, raw, band-pass and envelope plots with the static threshold, and the timing status line showing a red warning after a single callback overrun (\SI{1904}{\micro\second} against $T_s \approx \SI{996}{\micro\second}$) with zero backlog.}
   \label{fig:t3_monitor}
 \end{figure}
 
 \paragraph{Optimising the pipeline.}
 \begin{itemize}
-  \item The whole per-sample chain, \texttt{TypingSpeed.process(x)}, takes \SI{1.49}{\micro\second} per sample on our laptop (Table~\ref{tab:steps}): 0.15\% of $T_s$.
-  \item The callback draws nothing. It appends to \texttt{deque(maxlen=2000)} ring buffers, and three \texttt{pyqtgraph} plots (raw, band-pass, and envelope with the threshold), as in the \texttt{pyFirmata2} example \texttt{realtime\_1kHz\_scope.py}, redraw every \SI{100}{\milli\second} on Qt timers from a copy of the buffers and a precomputed time axis.
-  \item Serial writes are slow, so the LED on pin~13 is written only when it changes (on at a click, off \SI{0.15}{\second} later) instead of every sample. The green dot and the status line run on their own timers.
-  \item The run is kept in memory and saved to \texttt{data/monitor/monitorN.tsv} only after the window closes.
+  \item The filters and the detector together take \SI{1.49}{\micro\second} per sample (Table~\ref{tab:steps}), 0.15\% of $T_s$.
+  \item The callback draws nothing: it only appends to ring buffers, and the three \texttt{pyqtgraph} plots (raw, band-pass, and envelope with the threshold), as in the \texttt{pyFirmata2} example \texttt{realtime\_1kHz\_scope.py}, redraw every \SI{100}{\milli\second} on Qt timers.
+  \item The LED write is guarded to economise the serial connection: pin~13 is written only when the LED changes (on at a click, off \SI{0.15}{\second} later) instead of every sample. The green dot and the status line run on their own timers.
+  \item The run is kept in memory and saved only after the window closes.
 \end{itemize}
 
 % =====================================================
@@ -560,24 +538,24 @@ We did not find out what caused the slow callback; the most likely candidates ar
 \paragraph{Filtered against raw.}
 In every recording the band-pass removes the DC level (467 steps), the mains hum and the \SI{40}{\hertz} ringing (Figure~\ref{fig:t1_keys}).
 In the quiet parts its output stays close to zero and the envelope below 0.9 steps.
-What is left are the bursts of the key presses and releases, and the envelope turns each of them into a bump for the threshold to count.
-The whole recordings and the live run look the same (Figures~\ref{fig:t4_ramp} and~\ref{fig:t4_live}).
+What is left are the oscillatory peaks of the key presses and releases, and the envelope turns each set of them into a bump for the threshold to count.
+The ramp and the live runs look the same.
 
 \paragraph{Replay of the recordings.}
-Table~\ref{tab:replay} replays every recording, sample by sample, through the same \texttt{TypingSpeed} class that the monitor uses.
-On the quiet takes the count is within 2 of the 32 keys typed, except for \textit{medium} (24.5): its clicks are the weakest (mean envelope peak 19.5 steps, \texttt{filter\_design.py}), so more of them stay under the threshold.
-All four levels are right, although \textit{fast} reads \SI{49.8}{\wpm} against \SI{58.9}{\wpm} typed (both \textit{normal}).
-On the noisy takes the detector overcounts by up to 6.5 keys, but all four levels are still right, with 6 false clicks in total.
+Table~\ref{tab:replay} replays every recording, sample by sample, through the same code that the monitor runs.
+On the quiet takes the count is within 2 of the 32 keys typed, except for \textit{medium}, whose clicks are the weakest, so more of them stay under the threshold.
+The speed level is right on all four, even though \textit{fast} reads about \SI{9}{\wpm} low, because both its typed and its shown speed fall in the \textit{normal} range.
+On the noisy takes the detector overcounts by up to 6.5 keys, but it still gets every speed level right, with only 6 false clicks in total.
 
 \begin{table}[H]
   \centering
   \small
   \setlength{\tabcolsep}{5pt}
-  \caption{Final design replayed on each recording (\texttt{reportCode.py}). Shown speed: mean over the second half of the phrase, after the rate filter has settled.}
+  \caption{Final design replayed on each recording. Shown speed: mean over the second half of the phrase, after the rate filter has settled.}
   \label{tab:replay}
   \begin{tabular}{lcccccc}
     \toprule
-    & \multicolumn{2}{c}{\textit{Keystrokes}} & False & \multicolumn{2}{c}{\textit{Speed (\si{\wpm})}} & Level \\
+    & \multicolumn{2}{c}{\textit{Keystrokes}} & False & \multicolumn{2}{c}{\textit{Speed (\si{\wpm})}} & Speed level \\
     \cmidrule(lr){2-3}\cmidrule(lr){5-6}
     Recording & typed & detected & clicks & typed & shown & typed / shown \\
     \midrule
@@ -596,52 +574,41 @@ On the noisy takes the detector overcounts by up to 6.5 keys, but all four level
   \end{tabular}
 \end{table}
 
-\paragraph{New data: the speed ramp.}
-\texttt{main.py} replays \texttt{ramp\_test}, which the design never saw (Figure~\ref{fig:t4_ramp}).
-It finds 109.5 of the 130 keys (84\%), and how many depends on the speed.
-Split into five parts of 26 keys (\texttt{reportCode.py}), it finds 85\% at \SI{32}{\wpm} and 90\% at \SI{66}{\wpm}, then 83\%, 81\% and 83\% at 76, 92 and \SI{108}{\wpm}.
-We expected detection to fall with speed.
+\paragraph{Final test: speed ramp.}
+\texttt{main.py} replays \texttt{ramp\_test}, which we recorded after the design was finished (Figure~\ref{fig:t4_ramp}).
+It finds 109.5 of the 130 keys (84\%).
+Split into five parts of 26 keys, detection peaks at 90\% at \SI{66}{\wpm} and drops to just over 80\% above \SI{75}{\wpm}, as we expected.
 At \SI{90}{\wpm} a key comes every \SI{133}{\milli\second} on average, so the release of one key and the press of the next are only a few tens of milliseconds apart.
-Their bursts overlap and the envelope often stays above the threshold between them (Figure~\ref{fig:t1_keys}, right), so two clicks become one.
-The slow start surprised us: there the 26 keys gave only 44 clicks, so many releases were missed, most likely because the first keys were typed softly.
-In the speed plot the detected WPM follows the typed WPM up to about \SI{80}{\wpm} and then flattens while the typing keeps getting faster, but the level still reaches \textit{ultra}.
+Their peaks overlap and the envelope often stays above the threshold between them (Figure~\ref{fig:t1_keys}, right), so two clicks become one.
+The slow start (85\%) surprised us: many releases were missed there, most likely because the first keys were typed softly.
+The detected speed follows the typed speed up to about \SI{80}{\wpm} and then flattens while the typing keeps getting faster, but the speed level still reaches \textit{ultra}.
 
 \begin{figure}[tbp]
   \centering
   \includegraphics[width=\textwidth]{t4_ramp.pdf}
-  \caption{Speed ramp replayed by \texttt{main.py}: raw signal, band-pass and envelope with the detected clicks, and the typing speed from the detected clicks and from the key log (both through the same rate filter).}
+  \caption{Speed ramp replayed through the real-time code. Left: typing speed from the detected clicks and from the key log, both through the same rate filter, with the speed-level boundaries. Right: keys detected in each fifth of the ramp (26 keys) against its typed speed.}
   \label{fig:t4_ramp}
 \end{figure}
 
 \paragraph{Live demonstration.}
-Figure~\ref{fig:t4_live} is a \SI{76.5}{\second} live run of \texttt{typing\_monitor.py} in which Will typed into the monitor window, so the program also counted the real key presses: 216.5 detected of 273 typed (79\%), a little below the ramp.
-The level climbs through \textit{normal} and \textit{fast} to \textit{ultra} and falls back towards \textit{slow} within a few seconds of each pause.
-The hardest keys reach the ends of the ADC range: 22 samples clip at 1023 and the lowest sample is 2 steps (\texttt{reportCode.py}).
-The video (\url{https://www.youtube.com/watch?v=QPVE0yfzvC4}, 0:10 to 0:22) shows the same monitor running live on the Dell keyboard, with the raw, band-pass and envelope plots updating in real time as the level rises from \textit{slow} to \textit{ultra}.
+In a \SI{76.5}{\second} live run of the monitor, Will typed into its window so the program also counted the real key presses: it detected 216.5 of 273 (79\%), a little below the ramp.
+The speed level climbed through \textit{normal} and \textit{fast} to \textit{ultra} and fell back towards \textit{slow} within a few seconds of each pause.
+The video (0:10 to 0:22) shows the monitor running live, with the raw, band-pass and envelope plots updating in real time as the speed level rises from \textit{slow} to \textit{ultra}.
 
-\begin{figure}[tbp]
-  \centering
-  \includegraphics[width=\textwidth]{t4_live.pdf}
-  \caption{Live run saved by \texttt{typing\_monitor.py} (\texttt{monitor13.tsv}, 216.5 keystrokes detected, 273 typed): raw signal, band-pass and envelope with the detected clicks, and the typing speed with the four levels.}
-  \label{fig:t4_live}
-\end{figure}
-
-\paragraph{Were we successful?}
-Mostly.
-The filters and the detector take 0.15\% of the sampling interval, the live check showed the pipeline keeping up (Figure~\ref{fig:t3_monitor}), and the monitor never clicked on a quiet desk, showed the right level on all eight reference takes and followed the ramp up to \textit{ultra}.
+\paragraph{Overall performance.}
+The filters and the detector take 0.15\% of the sampling interval, the timing check showed the pipeline keeping up, and the monitor never clicked on a quiet desk, showed the right speed level on all eight reference takes and followed the ramp up to \textit{ultra}.
 As an exact keystroke counter it is weaker than we hoped: on data it was not tuned on it finds 79 to 84\% of the keys, and somewhat fewer above about \SI{70}{\wpm}.
 
 \paragraph{Critical analysis.}
 \label{sec:critical}
+Our design has some inherent limitations:
 \begin{itemize}
-  \item \emph{One typist, one keyboard, one desk.} Every recording is Will typing on the same Dell keyboard and desk, and the threshold is half of his mean click peak. We also scored the design on the recordings we tuned it on; only the ramp and the live runs are new data. We have not tried other typists or typing styles: single-finger typing and touch typing hit the keys differently, so the threshold may not carry over.
-  \item \emph{Two clicks per key is an average.} The 0.5 weight works over a phrase (66 clicks for 32 keys in \texttt{good\_test\_slow}), but a single key can give no click (a soft key) or more than two (a burst that crosses the threshold twice), and the errors mostly cancel. Logging key releases in \texttt{record.py} would let us check the pairing directly.
-  \item \emph{Overlapping keystrokes.} With one sensor, keys hit within a few tens of milliseconds of each other give one burst, so fast typing undercounts (ramp, Figure~\ref{fig:t1_keys}).
-  \item \emph{Knocks on the desk.} The foam feet and the band-pass reject light handling, but a firm knock still counts as a click (6 false clicks on the noisy takes). A second piezo on the desk as a noise reference, with an adaptive (LMS) filter or simply ignoring events that both sensors pick up, would help.
-  \item \emph{Gross speed only.} We count keystrokes, not text, so Backspace, Shift and corrections all count.
-  \item \emph{Lag against ripple.} The \SI{0.15}{\hertz} rate filter needs about \SI{2.4}{\second} to get 90\% of the way to a new speed, so short bursts never reach their real level (Table~\ref{tab:cutoffs} shows the trade-off).
-  \item \emph{Front end.} The first-order RC filter only weakens content above Nyquist (it still passes 0.73 of the amplitude at \SI{502}{\hertz}, Figure~\ref{fig:t1_frontend}), so sharp hits partly alias into our band; a steeper filter would fix this. The \SI{1.5}{\volt} reference gives fine steps but little headroom around the \SI{0.69}{\volt} bias, so the hardest keys clip (22 samples at 1023 in the live run). The Zener only clamps at \SI{5.1}{\volt}: it protects the op-amp and does nothing against this clipping. A clipped burst still crosses the threshold, so we do not expect clipping to cost clicks.
-  \item \emph{Glitches.} We never found what causes the jumps to code 512. The guard hides them, but the cause may still be there.
+  \item All recordings are of one typist on one keyboard and desk, and the threshold is set from those clicks, so it will not carry over to other keyboards or typing styles without re-calibration.
+  \item The 0.5 weight per click assumes two clicks per key, which holds on average over a phrase but not for every single key.
+  \item With one sensor, keys pressed within a few tens of milliseconds of each other merge into one set of peaks, so fast typing undercounts.
+  \item The foam pads and the band-pass reject light handling, but a hard knock on the desk still counts as a click. A second piezo on the desk as a noise reference, with an adaptive (LMS) filter, would help.
+  \item We count keystrokes, not text, so Backspace and Shift count too.
+  \item The \SI{0.15}{\hertz} rate filter trades lag for a steady reading: it needs about \SI{2.4}{\second} to reach 90\% of a new speed.
 \end{itemize}
 
 %------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -658,7 +625,7 @@ As an exact keystroke counter it is weaker than we hoped: on data it was not tun
 (2) \texttt{iir\_filter.py}: building the chain of 2nd-order sections from the SOS rows (\texttt{row[:3]}, \texttt{row[3:]});
 (3) \texttt{benchmark.py}: the plotting and the comparison of the approaches;
 (4) \texttt{typing\_monitor.py}: adapting Dr~Porr's \texttt{pyFirmata2} example \nolinkurl{realtime_1kHz_scope.py} to our signals;
-(5) plotting code in \texttt{filter\_design.py}, \texttt{typing\_speed.py}, \texttt{glitch\_test.py} and \texttt{Report/reportCode.py}, debugging and code review;
+(5) plotting code in \texttt{filter\_design.py}, \texttt{typing\_speed.py}, \texttt{glitch\_test.py} and the scripts that produce this report's figures and tables, debugging and code review;
 (6) drafting, editing and typesetting this report.\\
 \textbf{Our own work:}
 We chose the application, designed and built the sensor mount, the foam isolation and the front end, and added the reference line to \texttt{StandardFirmata}.
@@ -679,7 +646,6 @@ On Ubuntu, add yourself to the \texttt{dialout} group first (\texttt{sudo usermo
 Type into the monitor window to compare detected and typed keys; closing it saves the run to \nolinkurl{data/monitor/monitorN.tsv} and plots it.
 
 Every script also runs on its own: \texttt{filter\_design.py} (recordings, spectra, coefficients), \texttt{test\_iir.py} (test plots), \texttt{benchmark.py}, \texttt{typing\_speed.py} (replay of the reference recordings), \texttt{record.py} (a new recording, needs the board) and \texttt{glitch\_test.py}, which records \SI{2}{\minute} of quiet under a label (\texttt{python3 glitch\_test.py usb}) and compares the saved runs when run without one.
-\texttt{python3 Report/reportCode.py} makes the figures and Tables~\ref{tab:steps}, \ref{tab:cutoffs} and~\ref{tab:replay} of this report.
 
 \section{Code}
 \label{app:code}
@@ -711,9 +677,6 @@ Every script also runs on its own: \texttt{filter\_design.py} (recordings, spect
 
 \subsection{glitch\_test.py}
 \lstinputlisting{../glitch_test.py}
-
-\subsection{Report/reportCode.py}
-\lstinputlisting{reportCode.py}
 
 \subsection{StandardFirmata.ino (one added line)}
 We run the standard \texttt{StandardFirmata} sketch that \texttt{pyFirmata2} uses, unchanged except for line~782, which selects the Nano Every's internal \SI{1.5}{\volt} ADC reference (\nolinkurl{cpp/StandardFirmata/StandardFirmata.ino}):
