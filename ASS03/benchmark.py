@@ -5,7 +5,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from iir_filter import IIR2filter
 from filter_design import SOS # our band-pass: 4 sections
-from saveSVGPDF import save_fig # TODO (PRE-SUBMISSION): strip saveSVGPDF import/calls and remove saveSVGPDF.py
 
 
 # --- CODING APPROACHES ---
@@ -114,5 +113,4 @@ for bar, t_us in zip(bars, times):
 ax.set_title(f"IIR filter speed ({len(SOS)} second-order sections)")
 ax.set_xlabel(f"Time per sample through {len(SOS)} sections ($\\mu$s)")
 ax.grid(axis="y", visible=False)
-save_fig(fig, "t2_benchmark")
 plt.show()

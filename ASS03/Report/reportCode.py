@@ -1,39 +1,245 @@
-# report figures (not part of the submission): runs the submitted scripts and saves their figures
-# at the report width as PDF and SVG in Report/figs/, so the figures always match the code
-# live runs in data/monitor/ are plotted with typing_speed.plot_run, as in typing_monitor.py
+# report code: makes the report's figures and comparison tables from the submitted scripts and recordings
+# python Report/reportCode.py: saves the figures as PDF to Report/figs/, prints the tables, then shows the zoomed figure
 
 from pathlib import Path
 import runpy
 import sys
-
+import time
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")  # save to file only, no plot windows
 import matplotlib.pyplot as plt
+from scipy import signal
 
-REPORT_DIR = Path(__file__).resolve().parent
-CODE_DIR = REPORT_DIR.parent  # folder holding the submitted scripts and data/
-sys.path.insert(0, str(CODE_DIR))  # lets the submitted scripts import each other
+CODE_DIR = Path(__file__).resolve().parent.parent # folder of the submitted scripts and data/
+FIGS_DIR = CODE_DIR / "Report" / "figs"
+sys.path.insert(0, str(CODE_DIR)) # lets this file import the submitted scripts
+from iir_filter import IIRfilter
+from filter_design import FS, lowpass, load, click_peaks
+from typing_speed import TypingSpeed, THRESHOLD, WPM_SCALE, level, plot_run
 
-from saveSVGPDF import save_fig
-plt.show = lambda *args, **kwargs: None  # the scripts call plt.show(): skip opening windows
+plt.rcParams.update({"font.size": 9, "axes.titlesize": 9, "legend.fontsize": 8, "axes.grid": True, "grid.alpha": 0.35})
+SPEEDS = ["slow", "medium", "fast", "ultra"]
 
 
-# run a script so its own save_fig() calls export PDF and SVG to Report/figs/
-def export(script):
+# save a figure at the report's text width (7 in) as vector PDF
+def save(fig, name):
+    w, h = fig.get_size_inches()
+    fig.set_size_inches(7, 7 * h / w)
+    FIGS_DIR.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIGS_DIR / f"{name}.pdf")
+
+
+# --- FIGURES OF THE SUBMITTED SCRIPTS ---
+# each script runs as it would on its own; its figures are saved here instead of shown
+# benchmark.py is not re-run: the report quotes the timings of the run its figure came from
+show = plt.show
+plt.show = lambda: None
+for script, names in [("filter_design.py", [None, "t1_spectra"]), ("test_iir.py", ["t2_tests"]), ("main.py", ["t4_ramp"])]:
     runpy.run_path(str(CODE_DIR / script), run_name="__main__")
+    for number, name in zip(plt.get_fignums(), names):
+        if name:
+            save(plt.figure(number), name)
     plt.close("all")
+plt.show = show
+
+# live run shown in the report, saved by typing_monitor.py
+live = np.loadtxt(CODE_DIR / "data" / "monitor" / "monitor13.tsv")
+print(f"monitor13: {len(live) / FS:.1f} s, {np.sum(live[:, 3]):.1f} keystrokes detected (header: detected and typed), "
+      f"raw from {live[:, 0].min():.0f} to {live[:, 0].max():.0f} steps, {np.sum(live[:, 0] >= 1023)} samples at full scale")
+plot_run(live, "Live run (monitor13)")
+save(plt.gcf(), "t4_live")
+plt.close("all")
 
 
-for script in ("filter_design.py", "test_iir.py", "benchmark.py", "typing_speed.py"):
-    export(script)
 
-from typing_speed import plot_run
-for path in sorted((CODE_DIR / "data" / "monitor").glob("monitor*.tsv")):
-    out = np.atleast_2d(np.loadtxt(path))
-    if out.shape[1] == 5:
-        plot_run(out, path.stem)
-        save_fig(plt.gcf(), f"t4_{path.stem}")
-        plt.close("all")
-    else:
-        print(f"Skipping {path.name} ({out.shape[1]} columns; expected 5)")
+# --- EARLIER DETECTORS ---
+# as they were in git, with the same process() as TypingSpeed: one sample in, (band-pass, envelope, click) out
+
+# first design: threshold on |band-pass| itself, then a 40 ms hold-off so a click is counted once
+class HoldOff(TypingSpeed):
+    def __init__(self, threshold):
+        super().__init__(threshold)
+        self.hold = 0
+
+    def process(self, x):
+        y = self.bandpass.dofilter(x)
+        click = 0.0
+        if self.startup:
+            self.startup -= 1
+        elif self.hold:
+            self.hold -= 1
+        elif abs(y) > self.threshold:
+            click = 0.5
+            self.hold = int(0.04 * FS)
+        self.wpm = self.rate.dofilter(click) * WPM_SCALE
+        return y, 0.0, click
+
+# envelope with a dynamic threshold: follows each click up to its peak, then decays back to a floor of 4 ADC steps
+class Dynamic(TypingSpeed):
+    def __init__(self):
+        super().__init__(4.0)
+        self.tracking = False
+        self.decay = float(np.exp(-1 / (0.01 * FS))) # 10 ms time constant
+
+    def process(self, x):
+        y = self.bandpass.dofilter(x)
+        env = self.envelope.dofilter(abs(y))
+        click = 0.0
+        if self.startup:
+            self.startup -= 1
+        elif self.tracking:
+            if env > self.threshold:
+                self.threshold = env # follow the click up to its peak
+            elif env < 0.55 * self.threshold:
+                self.tracking = False # past the peak: decay from here
+        else:
+            self.threshold = 4.0 + (self.threshold - 4.0) * self.decay
+            if env > self.threshold:
+                click = 0.5
+                self.threshold = env
+                self.tracking = True
+        self.wpm = self.rate.dofilter(click) * WPM_SCALE
+        return y, env, click
+
+# swap in other cut-offs (Hz): band-pass edges, envelope and rate low-pass
+def setup(detector, band=(150, 400), env_fc=12.0, rate_fc=0.15):
+    detector.bandpass = IIRfilter(signal.butter(4, band, "bandpass", fs=FS, output="sos"))
+    detector.envelope = IIRfilter(lowpass(env_fc))
+    detector.rate = IIRfilter(lowpass(rate_fc))
+    return detector
+
+
+# --- SCORING ---
+RECORDINGS = {group: {speed: load(f"{group}_{speed}") for speed in SPEEDS} for group in ("good_test", "noisy_test")}
+
+# replay one recording through a new detector: detected, typed, false clicks (nobody typing), typed and shown WPM
+def replay(make, x, fs, keys):
+    detector = make()
+    clicks, wpm = np.zeros(len(x)), np.zeros(len(x))
+    for i, v in enumerate(x.tolist()):
+        clicks[i] = detector.process(v)[2]
+        wpm[i] = detector.wpm
+    typing = slice(keys[0] - int(0.5 * fs), keys[-1] + int(0.5 * fs))
+    false = 2 * (np.sum(clicks) - np.sum(clicks[typing]))
+    typed = (len(keys) - 1) / (keys[-1] - keys[0]) * fs * 12 # WPM from the key log
+    shown = np.mean(wpm[(keys[0] + keys[-1]) // 2 : keys[-1]]) # second half of the phrase: the rate filter has settled
+    return np.sum(clicks), len(keys), false, typed, shown
+
+# miscounted keystrokes, false clicks and speed levels right, over the four recordings of each set
+def score(label, make):
+    line = label
+    for group in RECORDINGS:
+        runs = [replay(make, *RECORDINGS[group][speed]) for speed in SPEEDS]
+        miscounted = sum(abs(detected - typed) for detected, typed, *_ in runs)
+        levels = sum(level(shown) == level(typed_wpm) for *_, typed_wpm, shown in runs)
+        line += (f" | {group}: detected {sum(r[0] for r in runs):.1f} of {sum(r[1] for r in runs)}, miscounted {miscounted:.1f}, "
+                 f"false clicks {sum(r[2] for r in runs):.0f}, levels {levels}/4")
+    print(line)
+
+# time per sample of process() in us: best of 10 replays of good_test_ultra
+# the detectors take turns, so a change of CPU clock (laptop power saving) affects them all alike
+def costs(makers):
+    x = RECORDINGS["good_test"]["ultra"][0].tolist()
+    best = [1.0] * len(makers)
+    for _ in range(10):
+        for i, make in enumerate(makers):
+            detector = make()
+            start = time.perf_counter()
+            for v in x:
+                detector.process(v)
+            best[i] = min(best[i], (time.perf_counter() - start) / len(x))
+    return [b * 1e6 for b in best]
+
+
+# --- DESIGN STEPS (Table 2) ---
+STEPS = {"first design: |band-pass 100-450 Hz| > 25, 40 ms hold-off, rate 0.2 Hz": lambda: setup(HoldOff(25), (100, 450), rate_fc=0.2),
+         "same hold-off on the final band (150-400 Hz, > 20)": lambda: setup(HoldOff(20)),
+         "12 Hz envelope, dynamic threshold": Dynamic,
+         "12 Hz envelope, static threshold 11.4 (final)": TypingSpeed}
+print("\nDesign steps")
+for (label, make), us in zip(STEPS.items(), costs(list(STEPS.values()))):
+    score(f"{label}: {us:.2f} us/sample", make)
+print(f"final design (last step): {us:.2f} us per sample, {us * FS / 1e4:.2f}% of the sampling interval")
+
+
+# --- CUT-OFFS, ONE AT A TIME (Table 3) ---
+# the threshold follows the rule of filter_design.py: half the mean envelope click peak of good_test
+def calibrate(band=(150, 400), env_fc=12.0):
+    peaks = []
+    for x, fs, keys in RECORDINGS["good_test"].values():
+        detector = setup(TypingSpeed(), band, env_fc)
+        peaks.extend(click_peaks([detector.process(v)[1] for v in x.tolist()], fs))
+    return round(0.5 * float(np.mean(peaks)), 1)
+
+print("\nCut-offs, one at a time")
+for label, change in {"final": {}, "low edge 100 Hz": {"band": (100, 400)}, "low edge 200 Hz": {"band": (200, 400)},
+                      "high edge 350 Hz": {"band": (150, 350)}, "high edge 450 Hz": {"band": (150, 450)},
+                      "envelope 6 Hz": {"env_fc": 6.0}, "envelope 25 Hz": {"env_fc": 25.0},
+                      "rate 0.08 Hz": {"rate_fc": 0.08}, "rate 0.3 Hz": {"rate_fc": 0.3}}.items():
+    threshold = THRESHOLD # the rate low-pass does not change the clicks
+    if "band" in change or "env_fc" in change:
+        threshold = calibrate(change.get("band", (150, 400)), change.get("env_fc", 12.0))
+    score(f"{label}, threshold {threshold}", lambda: setup(TypingSpeed(threshold), **change))
+
+
+# --- REPLAY OF THE FINAL DESIGN (Table 5) ---
+print("\nFinal design, per recording")
+for group in RECORDINGS:
+    for speed in SPEEDS:
+        detected, typed, false, typed_wpm, shown = replay(TypingSpeed, *RECORDINGS[group][speed])
+        print(f"{group}_{speed}: {typed} keys, {detected:.1f} detected, {false:.0f} false clicks, "
+              f"typed {typed_wpm:.1f} WPM ({level(typed_wpm)}), shown {shown:.1f} WPM ({level(shown)})")
+
+
+# --- SPEED RAMP: DETECTION AGAINST TYPING SPEED ---
+x, fs, keys = load("ramp_test")
+detector = TypingSpeed()
+clicks = np.array([detector.process(v)[2] for v in x.tolist()])
+lead = int(0.15 * fs) # the piezo click comes before matplotlib logs the key
+print("\nSpeed ramp, five parts of 26 keys")
+for part in np.array_split(np.arange(len(keys)), 5):
+    first, last = keys[part[0]], keys[part[-1]]
+    end = keys[part[-1] + 1] - lead if part[-1] + 1 < len(keys) else last + int(0.5 * fs)
+    detected = np.sum(clicks[first - lead : end])
+    print(f"typed {(len(part) - 1) / (last - first) * fs * 12:.0f} WPM: {detected:.1f} of {len(part)} detected "
+          f"({100 * detected / len(part):.0f}%)")
+
+
+# --- GLITCHES ---
+# good_test was recorded raw: single samples jumping to code 512 while nobody types
+print("\nGlitches in the quiet parts of good_test")
+for speed in SPEEDS:
+    raw = np.loadtxt(CODE_DIR / "data" / "recordings" / f"good_test_{speed}.tsv") * 1023
+    keys = RECORDINGS["good_test"][speed][2]
+    for quiet in (raw[: keys[0] - int(0.5 * FS)], raw[keys[-1] + int(0.5 * FS) :]):
+        jump = np.abs(np.diff(quiet))
+        spikes = np.flatnonzero((jump[:-1] > 20) & (jump[1:] > 20)) + 1
+        print(f"{speed}: {len(quiet) / FS:.1f} s quiet, spikes at codes {np.round(quiet[spikes]).tolist()}")
+
+
+# --- ZOOM: KEYSTROKES AT LOW AND HIGH SPEED (Figure 4) ---
+fig, axes = plt.subplots(3, 2, sharex="col", figsize=(7, 5.4), layout="constrained")
+for col, (name, title, t0, t1) in enumerate([("good_test_slow", "Slow typing (good_test_slow, 29 WPM)", 6.95, 8.05),
+                                             ("ramp_test", "Fast typing (ramp_test, about 110 WPM)", 30.1, 31.3)]):
+    x, fs, keys = load(name)
+    detector = TypingSpeed()
+    out = np.array([detector.process(v) for v in x.tolist()]) # band-pass, envelope, click
+    t = np.arange(len(x)) / fs
+    shown = (t >= t0) & (t <= t1)
+    clicks = t[shown][out[shown, 2] > 0]
+
+    axes[0, col].plot(t[shown], x[shown], linewidth=0.8)
+    axes[0, col].set_title(title)
+    axes[1, col].plot(t[shown], out[shown, 0], linewidth=0.8, color="tab:orange")
+    axes[2, col].plot(t[shown], out[shown, 1], linewidth=1.0, color="tab:green", label="envelope")
+    axes[2, col].axhline(THRESHOLD, color="tab:red", linewidth=0.9, linestyle="--", label="threshold")
+    axes[2, col].plot(clicks, np.full(len(clicks), 1.12 * np.max(out[shown, 1])), "kv", markersize=4, label="click")
+    axes[2, col].set_xlabel("Time (s)")
+    for ax in axes[:, col]:
+        for k in keys[(keys >= t0 * fs) & (keys <= t1 * fs)]:
+            ax.axvline(k / fs, color="r", alpha=0.3) # logged key presses
+axes[0, 0].set_ylabel("Raw (ADC steps)")
+axes[1, 0].set_ylabel("Band-pass (ADC steps)")
+axes[2, 0].set_ylabel("Envelope (ADC steps)")
+axes[2, 0].legend(loc="center", bbox_to_anchor=(0.62, 0.55)) # in the gap between the 2nd and 3rd key
+save(fig, "t1_keystrokes")
+plt.show()
