@@ -27,14 +27,8 @@ CROSS-PLATFORM & PRE-SUBMISSION CLEANUP
     Incomp      Sync README.md before zipping (remove saveSVGPDF.py entry; document noisy_test_<speed>.tsv and data/glitch/*.tsv if included)
     Incomp      Exclude from submission zip: optimise.py, saveSVGPDF.py, bernd_resonator.py, cpp/piezo_basic/, __pycache__/, ASS03_*.txt, ASS03_guide.pdf, Report/, Cirucit/, and stale data/monitor/monitor1..9.tsv
 
-REPORT (Assignment3_Report.tex) & VIDEO
-    Incomp      Task 3 live check: measure live slowest callback time in typing_monitor.py + test artificial delay (e.g. temporary `time.sleep(0.002)`) confirming red overrun/backlog warning fires; replace \todo{} in Task 3
-    Incomp      Demo video & Moodle wiki: upload YouTube clip(s), insert URL(s) in Task 1 & Task 4 \todo{}, and post link on Moodle wiki
-    Incomp      Appendix A: fill in exact GenAI tool names, versions, and publishers in \todo{}
+REPORT (Assignment3_Report.tex)
     Incomp      Final recompile: after code cleanup & stripping saveSVGPDF.py, re-run Report/reportCode.py (if any plotted values changed) and recompile Assignment3_Report.pdf
 
 
 
-
-
-BULLSHIT
