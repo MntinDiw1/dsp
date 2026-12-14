@@ -513,9 +513,14 @@ The callback times itself with \texttt{time.perf\_counter()}, keeps its slowest 
 A Qt timer outside the callback reads these every \SI{0.5}{\second}.
 It also counts the samples that have \emph{arrived}: those processed plus those still waiting in the serial buffer (\texttt{board.sp.in\_waiting // 3}, three bytes per sample), and computes $f_s$ from them.
 A slow callback therefore shows up as overruns and a growing backlog, not as a false drop in $f_s$, and each warning means one thing: callbacks slower than $T_s$, a sampling rate more than 5\% off the design value, or more than \SI{0.1}{\second} of samples waiting.
-Any of them turns the status line red and prints the warning in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog.
+Any of them turns the status line red and prints the warning in the terminal; the status line always shows the live $f_s$, the slowest callback and the backlog (Figure~\ref{fig:t3_monitor}).
 
-\todo{Screenshot of the monitor window during a live run (\texttt{python3 main.py -scope}).}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{monitor.png}
+  \caption{The live monitor window (\texttt{python3 main.py -scope}) showing the speed level, live keystroke count, raw, band-pass and envelope plots with the static threshold, and the timing status line turning red after a single callback overrun (\SI{1904}{\micro\second} vs.\ $T_s = \SI{996}{\micro\second}$) with zero backlog.}
+  \label{fig:t3_monitor}
+\end{figure}
 
 \paragraph{Optimising the pipeline.}
 \begin{itemize}
