@@ -10,18 +10,19 @@ edge of the envelope into a click, and a 0.15 Hz rate low-pass that turns the cl
 Python 3 with numpy, scipy, matplotlib, pyfirmata2, pyqtgraph and PyQt6:
 
     pip install numpy scipy matplotlib pyfirmata2 pyqtgraph PyQt6
-    python main.py
+    python main.py          # unit tests, filters, replay of the speed-ramp recording (no Arduino needed)
+    python main.py -scope   # the same, then the real-time monitor
 
 `main.py` runs the unit tests, prints the filter coefficients, replays the speed-ramp recording through the
-real-time code and plots it. Closing the plot starts the real-time monitor, which needs the Arduino with the
-firmware below and the piezo on A0; without the board, `main.py` stops there with a message.
+real-time code and plots it. With `-scope`, closing the plot starts the real-time monitor, which needs the Arduino
+with the firmware below and the piezo on A0; without the board it stops there with a message.
 Every script also runs on its own (`python <file>`); `typing_monitor.py`, `record.py` and `glitch_test.py` with a
 label need the board. On Ubuntu the serial port needs the `dialout` group: `sudo usermod -aG dialout $USER`,
 then log out and back in.
 
 ## Files
 - `main.py`: the main program: unit tests, filters, replay and plot of the speed-ramp recording (raw, band-pass,
-  envelope with the detected clicks, detected vs typed speed), then the real-time monitor
+  envelope with the detected clicks, detected vs typed speed), then the real-time monitor with `-scope`
 - `iir_filter.py`: our IIR filter (Task 2): `IIR2filter` is one 2nd order section (direct form II), `IIRfilter` a chain
   of them, one row `[b0, b1, b2, a0, a1, a2]` per section, as `scipy.signal.butter(..., output="sos")` gives them
 - `test_iir.py`: unit tests of the IIR classes in the time and frequency domain (Task 2). They run when the file is

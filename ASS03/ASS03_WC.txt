@@ -12,6 +12,7 @@
     - Mention testing with power supply to fix ADC glitch
     - Original design: counted peaks and halved to factor key press/release
     - Justify our cutoff values
+    - ADC steps are raw from arduino, justify axes choice
 
 
 --- Questions ---    
